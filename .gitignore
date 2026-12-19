@@ -1,0 +1,9 @@
+# Only the playable game is tracked
+/*
+!/index.html
+!/.gitignore
+!/.nojekyll
+!/assets/
+/assets/*
+!/assets/img/
+.DS_Store
