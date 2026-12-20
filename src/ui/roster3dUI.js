@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { createSafeBloomComposer } from '../render3d/postSafe.js';
 import {
   SK,
   SN,
@@ -208,12 +205,13 @@ class RosterStage3D {
     );
     scene.add(this.motes);
 
-    const composer = new EffectComposer(R);
-    composer.addPass(new RenderPass(scene, cam));
-    // High bloom threshold (1.08) so only enchanted sword aura & runic gold glow—never white hair or porcelain skin!
-    const bloom = new UnrealBloomPass(new THREE.Vector2(600, 600), 0.16, 0.4, 1.08);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    const { composer, bloom } = createSafeBloomComposer(R, scene, cam, {
+      width: 600,
+      height: 600,
+      strength: 0.16,
+      radius: 0.4,
+      threshold: 1.08,
+    });
 
     this.R = R;
     this.scene = scene;

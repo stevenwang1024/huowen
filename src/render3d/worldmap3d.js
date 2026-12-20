@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { createSafeBloomComposer } from './postSafe.js';
 import { WORLD_NODES, WORLD_ROADS } from '../../data/worldmap.js';
 import { setupProceduralEnvironment } from './env3d.js';
 import { getPBRSet } from './pbrTextures.js';
@@ -176,11 +173,13 @@ export class WorldMap3D {
     rim.position.set(-14, 9, -12);
     scene.add(hemi, sun, rim);
 
-    const composer = new EffectComposer(R);
-    composer.addPass(new RenderPass(scene, cam));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(960, 600), 0.25, 0.5, 0.84);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    const { composer, bloom } = createSafeBloomComposer(R, scene, cam, {
+      width: 960,
+      height: 600,
+      strength: 0.25,
+      radius: 0.5,
+      threshold: 0.84,
+    });
 
     this.R = R;
     this.scene = scene;

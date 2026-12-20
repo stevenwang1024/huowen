@@ -235,12 +235,33 @@ export function resolveActorDescriptor(name) {
   };
 }
 
-/* Inject a subtle, crisp Japanese 3D anime Fresnel rim light into MeshStandardMaterial */
+/* Guard MeshStandardMaterial against degenerate-UV tangent NaN/Inf in perturbNormal2Arb (GLSL ES 1.00 safe!) */
+function applyPbrNanGuard(mat, cacheTag = 'pbr_nan_guard_v3') {
+  if (!mat || mat.userData._hasNanGuard) return;
+  mat.userData._hasNanGuard = true;
+  const prevCompile = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => cacheTag;
+  mat.onBeforeCompile = (shader, renderer) => {
+    if (prevCompile) prevCompile.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `gl_FragColor.rgb = vec3(
+         (gl_FragColor.r >= 0.0 && gl_FragColor.r <= 65000.0) ? gl_FragColor.r : diffuseColor.r,
+         (gl_FragColor.g >= 0.0 && gl_FragColor.g <= 65000.0) ? gl_FragColor.g : diffuseColor.g,
+         (gl_FragColor.b >= 0.0 && gl_FragColor.b <= 65000.0) ? gl_FragColor.b : diffuseColor.b
+       );
+       #include <dithering_fragment>`
+    );
+  };
+  mat.needsUpdate = true;
+}
+
+/* Inject a subtle, crisp Japanese 3D anime Fresnel rim light into MeshStandardMaterial (GLSL ES 1.00 safe!) */
 function applyAnimeFresnelRim(mat, rimHex = 0xdff0ff, rimPower = 3.2, rimStrength = 0.24) {
   if (!mat || mat.userData._hasAnimeRim) return;
   mat.userData._hasAnimeRim = true;
   const rimCol = new THREE.Color(rimHex);
-  mat.customProgramCacheKey = () => `anime_fresnel_rim_v1_${rimHex}`;
+  mat.customProgramCacheKey = () => `anime_fresnel_rim_v3_${rimHex}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uAnimeRimColor = { value: rimCol };
     shader.uniforms.uAnimeRimPower = { value: rimPower };
@@ -255,10 +276,18 @@ function applyAnimeFresnelRim(mat, rimHex = 0xdff0ff, rimPower = 3.2, rimStrengt
       )
       .replace(
         '#include <dithering_fragment>',
-        `vec3 animeRimN = normalize(normal);
+        `gl_FragColor.rgb = vec3(
+           (gl_FragColor.r >= 0.0 && gl_FragColor.r <= 65000.0) ? gl_FragColor.r : diffuseColor.r,
+           (gl_FragColor.g >= 0.0 && gl_FragColor.g <= 65000.0) ? gl_FragColor.g : diffuseColor.g,
+           (gl_FragColor.b >= 0.0 && gl_FragColor.b <= 65000.0) ? gl_FragColor.b : diffuseColor.b
+         );
+         vec3 animeRimN = normalize(normal);
          vec3 animeRimV = normalize(vViewPosition);
-         float animeFresnel = pow(1.0 - max(dot(animeRimN, animeRimV), 0.0), uAnimeRimPower);
-         gl_FragColor.rgb += uAnimeRimColor * animeFresnel * uAnimeRimStrength;
+         float animeNdotV = dot(animeRimN, animeRimV);
+         if (animeNdotV >= -1.0 && animeNdotV <= 1.0) {
+           float animeFresnel = pow(1.0 - max(animeNdotV, 0.0), uAnimeRimPower);
+           gl_FragColor.rgb += uAnimeRimColor * animeFresnel * uAnimeRimStrength;
+         }
          #include <dithering_fragment>`
       );
   };
@@ -359,10 +388,11 @@ function stylizeGlb(sceneObj, teamHex, outfitCfg, styleMode = currentRenderStyle
           if (m.normalMap && m.normalScale) {
             m.normalScale.set(0.72, 0.72);
           }
-          // Guard against GGX roughness=0 NaN singularities on metallic pixels in half-float bloom buffers
+          // Guard against degenerate-UV perturbNormal2Arb / GGX NaN singularities on 30k remeshed GLBs
           m.roughness = Math.max(0.38, m.roughness ?? 0.65);
           m.metalness = Math.min(0.92, m.metalness ?? 0.35);
           m.envMapIntensity = 1.18;
+          applyPbrNanGuard(m, 'realistic_pbr_nan_guard');
           return m;
         }
 

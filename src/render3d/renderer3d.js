@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { createSafeBloomComposer } from './postSafe.js';
 import { THEME, TS } from '../../data/constants.js';
 import { ctxState, clamp } from '../engine/state.js';
 import { setupProceduralEnvironment } from './env3d.js';
@@ -67,14 +64,14 @@ export function init3D() {
     skyCenter: new THREE.Vector3(cols / 2, 0, rows / 2),
   });
 
-  // EffectComposer Post-Processing Pipeline (RenderPass + Soft Cinematic UnrealBloomPass + OutputPass)
-  const composer = new EffectComposer(R);
-  const renderPass = new RenderPass(scene, cam);
-  const bloomPass = new UnrealBloomPass(new THREE.Vector2(800, 550), 0.24, 0.45, 0.86);
-  const outputPass = new OutputPass();
-  composer.addPass(renderPass);
-  composer.addPass(bloomPass);
-  composer.addPass(outputPass);
+  // NaN-Safe EffectComposer Post-Processing Pipeline (RenderPass + Soft Cinematic UnrealBloomPass + OutputPass)
+  const { composer, bloom: bloomPass } = createSafeBloomComposer(R, scene, cam, {
+    width: 800,
+    height: 550,
+    strength: 0.24,
+    radius: 0.45,
+    threshold: 0.86,
+  });
 
   // Crisp Three Houses-style 3-Point Atmospheric Lighting: Sky Hemisphere + Sculpting Sun + Cool/Warm Rim
   const hemi = new THREE.HemisphereLight(th.hemiSky || 0xebf6ff, th.hemiGround || 0x627348, 1.15);

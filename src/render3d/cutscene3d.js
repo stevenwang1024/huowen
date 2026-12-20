@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { createSafeBloomComposer } from './postSafe.js';
 import { setupProceduralEnvironment } from './env3d.js';
 import { getPBRSet } from './pbrTextures.js';
 import {
@@ -93,11 +90,13 @@ export class Cutscene3DStage {
     rim.position.set(-3.5, 4.2, -5.5);
     scene.add(hemi, sun, frontFill, rim);
 
-    const composer = new EffectComposer(R);
-    composer.addPass(new RenderPass(scene, cam));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(800, 450), 0.16, 0.42, 1.05);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
+    const { composer, bloom } = createSafeBloomComposer(R, scene, cam, {
+      width: 800,
+      height: 450,
+      strength: 0.16,
+      radius: 0.42,
+      threshold: 1.05,
+    });
 
     this.R = R;
     this.scene = scene;
