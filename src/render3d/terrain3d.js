@@ -1,0 +1,385 @@
+import * as THREE from 'three';
+import { THEME } from '../../data/constants.js';
+import { ctxState, clamp, inb, tch } from '../engine/state.js';
+import { getPBRSet, heightToNormalCanvas } from './pbrTextures.js';
+
+export const isWat = (x, y) => inb(x, y) && ctxState.MAP[y][x] === 'W';
+
+/* Continuous terrain elevation function H(x, z) in tile-space units */
+export function H(x, z) {
+  let h = 0;
+  const tx = Math.floor(x);
+  const tz = Math.floor(z);
+
+  for (let dz = -2; dz <= 2; dz++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const mx = tx + dx;
+      const mz = tz + dz;
+      if (!inb(mx, mz) || ctxState.MAP[mz][mx] !== 'M') continue;
+      const d = Math.hypot(x - mx - 0.5, z - mz - 0.5);
+      if (d < 1.2) {
+        const ridge = 1 + 0.14 * Math.sin(mx * 3.1 + mz * 2.3 + x * 4.2) * Math.cos(z * 3.7);
+        h = Math.max(h, 1.05 * ridge * Math.pow(1 - (d / 1.2) ** 2, 1.45));
+      }
+    }
+  }
+
+  const c = tch(tx, tz);
+  if (c === 'W' && inb(tx, tz)) {
+    const fx = x - tx;
+    const fz = z - tz;
+    let e = 1;
+    if (!isWat(tx, tz - 1)) e = Math.min(e, fz);
+    if (!isWat(tx, tz + 1)) e = Math.min(e, 1 - fz);
+    if (!isWat(tx - 1, tz)) e = Math.min(e, fx);
+    if (!isWat(tx + 1, tz)) e = Math.min(e, 1 - fx);
+    const k = clamp(e / 0.3, 0, 1);
+    h = -0.3 * k * k * (3 - 2 * k);
+  }
+  if (c === 'B') h = 0.06;
+  if (c === 'S' || c === 'G') h = Math.max(h, 0.03);
+  if (c === 'T') h = Math.max(h, 0.04);
+  if (c === '.') {
+    // subtle rolling meadow undulation
+    h += Math.sin(x * 0.7) * Math.cos(z * 0.65) * 0.025;
+  }
+  return h;
+}
+
+/* Generates blended multi-material PBR Albedo, Normal & Roughness maps matching the chapter's tile layout */
+function buildBlendedTerrainMaps(cols, rows, themeKey) {
+  const pxPerTile = 32;
+  const W = cols * pxPerTile;
+  const Hpx = rows * pxPerTile;
+
+  const baseKind =
+    themeKey === 'snow'
+      ? 'snow'
+      : themeKey === 'desert'
+        ? 'desert'
+        : themeKey === 'ford'
+          ? 'ford'
+          : 'grass';
+
+  const sets = {
+    base: getPBRSet(baseKind, 128),
+    stone: getPBRSet(themeKey === 'castle' ? 'castle' : 'stone', 128),
+    rock: getPBRSet('rock', 128),
+    sand: getPBRSet('desert', 128),
+    snow: getPBRSet('snow', 128),
+  };
+
+  const getData = (set) => ({
+    alb: set.albCanvas.getContext('2d').getImageData(0, 0, 128, 128).data,
+    rgh: set.roughCanvas.getContext('2d').getImageData(0, 0, 128, 128).data,
+    h: set.heightField,
+  });
+
+  const tex = {
+    base: getData(sets.base),
+    stone: getData(sets.stone),
+    rock: getData(sets.rock),
+    sand: getData(sets.sand),
+    snow: getData(sets.snow),
+  };
+
+  const albCanvas = document.createElement('canvas');
+  const rghCanvas = document.createElement('canvas');
+  albCanvas.width = rghCanvas.width = W;
+  albCanvas.height = rghCanvas.height = Hpx;
+  const ag = albCanvas.getContext('2d');
+  const rg = rghCanvas.getContext('2d');
+  const aImg = ag.createImageData(W, Hpx);
+  const rImg = rg.createImageData(W, Hpx);
+  const heightField = new Float32Array(W * Hpx);
+
+  const sampleTile = (x, y) => {
+    const cx = clamp(x, 0, cols - 1);
+    const cy = clamp(y, 0, rows - 1);
+    return ctxState.MAP[cy][cx];
+  };
+
+  // Compute smooth per-pixel material weights by bilinear sampling of neighboring tile types
+  for (let py = 0; py < Hpx; py++) {
+    const wz = py / pxPerTile;
+    const ty = Math.floor(wz - 0.5);
+    const fy = wz - 0.5 - ty;
+    const sy = fy * fy * (3 - 2 * fy);
+    const tv = ((py * 2) % 128 + 128) % 128;
+
+    for (let px = 0; px < W; px++) {
+      const wx = px / pxPerTile;
+      const tx = Math.floor(wx - 0.5);
+      const fx = wx - 0.5 - tx;
+      const sx = fx * fx * (3 - 2 * fx);
+      const tu = ((px * 2) % 128 + 128) % 128;
+      const sIdx = tv * 128 + tu;
+      const sp = sIdx * 4;
+
+      // 4 neighboring tile centers for smooth material transitions
+      const corners = [
+        [sampleTile(tx, ty), (1 - sx) * (1 - sy)],
+        [sampleTile(tx + 1, ty), sx * (1 - sy)],
+        [sampleTile(tx, ty + 1), (1 - sx) * sy],
+        [sampleTile(tx + 1, ty + 1), sx * sy],
+      ];
+
+      let wBase = 0;
+      let wStone = 0;
+      let wRock = 0;
+      let wSand = 0;
+      let wWater = 0;
+      let wForest = 0;
+
+      for (const [ch, weight] of corners) {
+        if (ch === 'S' || ch === '#' || ch === 'G' || ch === 'T' || ch === 'P' || ch === 'B') wStone += weight;
+        else if (ch === 'M') wRock += weight;
+        else if (ch === 'D') wSand += weight;
+        else if (ch === 'W') wWater += weight;
+        else if (ch === 'F') {
+          wBase += weight;
+          wForest += weight;
+        } else if (ch === 'V') {
+          wBase += weight * 0.55;
+          wStone += weight * 0.45;
+        } else {
+          wBase += weight;
+        }
+      }
+
+      const elev = H(wx, wz);
+      const snowCap = elev > 0.65 && (themeKey === 'snow' || themeKey === 'grass' || themeKey === 'ford')
+        ? clamp((elev - 0.65) / 0.35, 0, 0.85)
+        : 0;
+
+      // Blend albedo, roughness, height
+      let r =
+        tex.base.alb[sp] * wBase +
+        tex.stone.alb[sp] * wStone +
+        tex.rock.alb[sp] * wRock +
+        tex.sand.alb[sp] * wSand +
+        58 * wWater;
+      let g =
+        tex.base.alb[sp + 1] * wBase +
+        tex.stone.alb[sp + 1] * wStone +
+        tex.rock.alb[sp + 1] * wRock +
+        tex.sand.alb[sp + 1] * wSand +
+        76 * wWater;
+      let b =
+        tex.base.alb[sp + 2] * wBase +
+        tex.stone.alb[sp + 2] * wStone +
+        tex.rock.alb[sp + 2] * wRock +
+        tex.sand.alb[sp + 2] * wSand +
+        82 * wWater;
+
+      let rough =
+        tex.base.rgh[sp] * wBase +
+        tex.stone.rgh[sp] * wStone +
+        tex.rock.rgh[sp] * wRock +
+        tex.sand.rgh[sp] * wSand +
+        145 * wWater;
+
+      let hv =
+        tex.base.h[sIdx] * wBase +
+        tex.stone.h[sIdx] * wStone +
+        tex.rock.h[sIdx] * wRock +
+        tex.sand.h[sIdx] * wSand +
+        0.2 * wWater;
+
+      // Forest floor moss/shadow darkening
+      if (wForest > 0.05) {
+        const fk = 1 - wForest * 0.18;
+        r *= fk;
+        g *= fk * 1.03;
+        b *= fk * 0.92;
+      }
+
+      // Snow peak blending on high mountains
+      if (snowCap > 0) {
+        r = r * (1 - snowCap) + tex.snow.alb[sp] * snowCap;
+        g = g * (1 - snowCap) + tex.snow.alb[sp + 1] * snowCap;
+        b = b * (1 - snowCap) + tex.snow.alb[sp + 2] * snowCap;
+        rough = rough * (1 - snowCap) + tex.snow.rgh[sp] * snowCap;
+      }
+
+      // Riverbank sandy edge transition
+      if (wWater > 0.08 && wWater < 0.72) {
+        const edge = Math.sin(((wWater - 0.08) / 0.64) * Math.PI) * 0.45;
+        r = r * (1 - edge) + 178 * edge;
+        g = g * (1 - edge) + 158 * edge;
+        b = b * (1 - edge) + 116 * edge;
+      }
+
+      // Subtle tactical grid line etched softly into terrain
+      const gx = px % pxPerTile;
+      const gy = py % pxPerTile;
+      if (gx === 0 || gy === 0) {
+        r *= 0.9;
+        g *= 0.9;
+        b *= 0.9;
+      }
+
+      const oIdx = py * W + px;
+      const op = oIdx * 4;
+      aImg.data[op] = clamp(Math.round(r), 0, 255);
+      aImg.data[op + 1] = clamp(Math.round(g), 0, 255);
+      aImg.data[op + 2] = clamp(Math.round(b), 0, 255);
+      aImg.data[op + 3] = 255;
+
+      const rv = clamp(Math.round(rough), 0, 255);
+      rImg.data[op] = rv;
+      rImg.data[op + 1] = rv;
+      rImg.data[op + 2] = rv;
+      rImg.data[op + 3] = 255;
+      heightField[oIdx] = hv;
+    }
+  }
+
+  ag.putImageData(aImg, 0, 0);
+  rg.putImageData(rImg, 0, 0);
+
+  // Convert blended heightField to normal map
+  const nCanvas = document.createElement('canvas');
+  nCanvas.width = W;
+  nCanvas.height = Hpx;
+  const ng = nCanvas.getContext('2d');
+  const nImg = ng.createImageData(W, Hpx);
+  const nd = nImg.data;
+  const at = (x, y) => heightField[clamp(y, 0, Hpx - 1) * W + clamp(x, 0, W - 1)];
+  for (let y = 0; y < Hpx; y++) {
+    for (let x = 0; x < W; x++) {
+      const dx = (at(x + 1, y) - at(x - 1, y)) * 2.4;
+      const dy = (at(x, y + 1) - at(x, y - 1)) * 2.4;
+      const dz = 1.0;
+      const inv = 1 / Math.hypot(dx, dy, dz);
+      const p = (y * W + x) * 4;
+      nd[p] = Math.round((-dx * inv * 0.5 + 0.5) * 255);
+      nd[p + 1] = Math.round((-dy * inv * 0.5 + 0.5) * 255);
+      nd[p + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+      nd[p + 3] = 255;
+    }
+  }
+  ng.putImageData(nImg, 0, 0);
+
+  const albedoMap = new THREE.CanvasTexture(albCanvas);
+  albedoMap.colorSpace = THREE.SRGBColorSpace;
+  albedoMap.anisotropy = 8;
+
+  const normalMap = new THREE.CanvasTexture(nCanvas);
+  normalMap.anisotropy = 4;
+
+  const roughnessMap = new THREE.CanvasTexture(rghCanvas);
+  roughnessMap.anisotropy = 4;
+
+  return { albedoMap, normalMap, roughnessMap };
+}
+
+export function buildTerrain3D(scene, renderer) {
+  const cols = ctxState.COLS;
+  const rows = ctxState.ROWS;
+  const themeKey = ctxState.CH.theme || 'grass';
+  const th = THEME[themeKey] || THEME.grass;
+
+  const SEG = 10;
+  const geo = new THREE.PlaneGeometry(cols, rows, cols * SEG, rows * SEG);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(cols / 2, 0, rows / 2);
+
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setY(i, H(pos.getX(i), pos.getZ(i)));
+  }
+  geo.computeVertexNormals();
+
+  const { albedoMap, normalMap, roughnessMap } = buildBlendedTerrainMaps(cols, rows, themeKey);
+  const maxAniso = renderer ? renderer.capabilities.getMaxAnisotropy() : 4;
+  albedoMap.anisotropy = maxAniso;
+
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: albedoMap,
+    normalMap,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap,
+    roughness: 0.92,
+    metalness: 0.04,
+  });
+
+  const ground = new THREE.Mesh(geo, groundMat);
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Tabletop diorama skirt & distant horizon ground
+  const outGeo = new THREE.PlaneGeometry(160, 160);
+  outGeo.rotateX(-Math.PI / 2);
+  const outMat = new THREE.MeshStandardMaterial({
+    color: th.out,
+    roughness: 0.96,
+    metalness: 0.0,
+  });
+  const out = new THREE.Mesh(outGeo, outMat);
+  out.position.set(cols / 2, -0.82, rows / 2);
+  out.receiveShadow = true;
+  scene.add(out);
+
+  const skirtMat = new THREE.MeshStandardMaterial({
+    color: th.skirt,
+    roughness: 0.9,
+    metalness: 0.05,
+  });
+  const skirt = new THREE.Mesh(new THREE.BoxGeometry(cols + 0.08, 0.68, rows + 0.08), skirtMat);
+  skirt.position.set(cols / 2, -0.58, rows / 2);
+  skirt.receiveShadow = true;
+  scene.add(skirt);
+
+  // Animated normal-mapped reflective water for river / oasis / castle moat tiles
+  const waterSet = getPBRSet('waterNormal', 128);
+  const waterNorm = waterSet.normalMap.clone();
+  waterNorm.wrapS = waterNorm.wrapT = THREE.RepeatWrapping;
+  waterNorm.repeat.set(cols * 0.9, 1.5);
+  waterNorm.needsUpdate = true;
+
+  const waterColor = themeKey === 'desert' ? 0x2f8da8 : themeKey === 'castle' ? 0x2d5478 : 0x3b86bd;
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: waterColor,
+    normalMap: waterNorm,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughness: 0.14,
+    metalness: 0.45,
+    transparent: true,
+    opacity: 0.78,
+  });
+
+  const waterMeshes = [];
+  for (let y = 0; y < rows; y++) {
+    let runStart = -1;
+    for (let x = 0; x <= cols; x++) {
+      const isW = x < cols && (ctxState.MAP[y][x] === 'W' || ctxState.MAP[y][x] === 'B');
+      if (isW && runStart < 0) runStart = x;
+      if (!isW && runStart >= 0) {
+        const len = x - runStart;
+        const wg = new THREE.PlaneGeometry(len + 0.04, 1.04, len * 4, 4);
+        wg.rotateX(-Math.PI / 2);
+        const m = new THREE.Mesh(wg, waterMat);
+        m.position.set(runStart + len / 2, -0.08, y + 0.5);
+        m.receiveShadow = true;
+        scene.add(m);
+        waterMeshes.push(m);
+        runStart = -1;
+      }
+    }
+  }
+
+  return {
+    ground,
+    geo,
+    waterMeshes,
+    waterNorm,
+    update(t) {
+      waterNorm.offset.x = (t * 0.06) % 1;
+      waterNorm.offset.y = Math.sin(t * 0.35) * 0.08;
+      for (let i = 0; i < waterMeshes.length; i++) {
+        waterMeshes[i].position.y = -0.085 + Math.sin(t * 1.4 + i) * 0.012;
+      }
+    },
+  };
+}

@@ -1,9 +1,11 @@
-# Only the playable game is tracked
-/*
-!/index.html
-!/.gitignore
-!/.nojekyll
-!/assets/
-/assets/*
-!/assets/img/
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+
+# Local & OS files
 .DS_Store
+*.log
+npm-debug.log*
+.env
+.env.local
