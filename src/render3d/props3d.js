@@ -141,11 +141,11 @@ export function buildProps3D(scene, pickTargets) {
   const th = THEME[themeKey] || THEME.grass;
   const r = rng(17 + ctxState.CHI * 97);
 
-  const wallSet = getPBRSet('wall', 128);
-  const woodSet = getPBRSet('wood', 128);
-  const roofSet = getPBRSet('roof', 128);
-  const stoneSet = getPBRSet('stone', 128);
-  const rockSet = getPBRSet('rock', 128);
+  const wallSet = getPBRSet('wall', 512);
+  const woodSet = getPBRSet('wood', 512);
+  const roofSet = getPBRSet('roof', 512);
+  const stoneSet = getPBRSet('stone', 512);
+  const rockSet = getPBRSet('rock', 512);
 
   // Warm dressed sandstone / limestone masonry for castle walls & bastions
   const wallMat = new THREE.MeshStandardMaterial({
@@ -626,49 +626,62 @@ export function buildProps3D(scene, pickTargets) {
           tree.position.set(px, py, pz);
 
           if (themeKey === 'snow') {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.06 * s, 0.26 * s, 6), darkWoodMat);
-            trunk.position.y = 0.13 * s;
+            // Multi-tiered realistic alpine spruce with flared trunk & frosted boughs
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.068 * s, 0.34 * s, 7), darkWoodMat);
+            trunk.position.y = 0.17 * s;
             trunk.castShadow = true;
             tree.add(trunk);
-            for (let tier = 0; tier < 3; tier++) {
-              const rad = (0.24 - tier * 0.055) * s;
-              const ht = (0.28 - tier * 0.03) * s;
-              const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, ht, 7), leafMatA);
-              cone.position.y = (0.3 + tier * 0.17) * s;
-              cone.rotation.y = tier * 0.8 + r();
-              cone.castShadow = true;
+            for (let tier = 0; tier < 4; tier++) {
+              const rad = (0.27 - tier * 0.052) * s;
+              const ht = (0.28 - tier * 0.028) * s;
+              const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, ht, 8), tier % 2 ? leafMatA : leafMatB);
+              cone.position.y = (0.3 + tier * 0.16) * s;
+              cone.rotation.y = tier * 0.65 + r();
+              cone.castShadow = cone.receiveShadow = true;
               tree.add(cone);
-              const snow = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.72, ht * 0.45, 7), snowCapMat);
-              snow.position.y = (0.38 + tier * 0.17) * s;
+              const snow = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.74, ht * 0.42, 8), snowCapMat);
+              snow.position.y = (0.38 + tier * 0.16) * s;
+              snow.rotation.y = cone.rotation.y;
               tree.add(snow);
             }
           } else if (themeKey === 'desert') {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.055 * s, 0.62 * s, 6), woodMat);
-            trunk.position.y = 0.31 * s;
-            trunk.rotation.z = (r() - 0.5) * 0.2;
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.062 * s, 0.68 * s, 7), woodMat);
+            trunk.position.y = 0.34 * s;
+            trunk.rotation.z = (r() - 0.5) * 0.22;
             trunk.castShadow = true;
             tree.add(trunk);
-            for (let f = 0; f < 5; f++) {
-              const a = (f / 5) * Math.PI * 2 + r();
-              const frond = new THREE.Mesh(new THREE.ConeGeometry(0.08 * s, 0.36 * s, 4), f % 2 ? leafMatB : leafMatA);
-              frond.position.set(Math.cos(a) * 0.14 * s, 0.6 * s, Math.sin(a) * 0.14 * s);
+            for (let f = 0; f < 6; f++) {
+              const a = (f / 6) * Math.PI * 2 + r();
+              const frond = new THREE.Mesh(new THREE.ConeGeometry(0.08 * s, 0.4 * s, 5), f % 2 ? leafMatB : leafMatA);
+              frond.position.set(Math.cos(a) * 0.15 * s, 0.66 * s, Math.sin(a) * 0.15 * s);
               frond.rotation.set(Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15);
               frond.castShadow = true;
               tree.add(frond);
             }
           } else {
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * s, 0.075 * s, 0.34 * s, 6), darkWoodMat);
-            trunk.position.y = 0.17 * s;
+            // Layered sculpted broad-leaf White-Elm / Oak with visible bark branches & rich multi-cluster canopy
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.042 * s, 0.088 * s, 0.42 * s, 7), darkWoodMat);
+            trunk.position.y = 0.21 * s;
             trunk.castShadow = true;
             tree.add(trunk);
+            for (const bAng of [0.6, 2.7, 4.8]) {
+              const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.016 * s, 0.032 * s, 0.26 * s, 5), darkWoodMat);
+              limb.position.set(Math.cos(bAng) * 0.08 * s, 0.4 * s, Math.sin(bAng) * 0.08 * s);
+              limb.rotation.z = -Math.cos(bAng) * 0.58;
+              limb.rotation.x = Math.sin(bAng) * 0.58;
+              tree.add(limb);
+            }
             const clusters = [
-              [0, 0.42, 0, 0.21, leafMatA],
-              [0.09, 0.38, 0.07, 0.15, leafMatB],
-              [-0.08, 0.4, -0.06, 0.15, leafMatA],
-              [0.02, 0.54, -0.02, 0.14, leafMatB],
+              [0, 0.54, 0, 0.22, leafMatA],
+              [0.13, 0.48, 0.08, 0.16, leafMatB],
+              [-0.12, 0.5, -0.08, 0.17, leafMatA],
+              [0.05, 0.66, -0.04, 0.15, leafMatB],
+              [-0.06, 0.44, 0.11, 0.14, leafMatB],
+              [0.09, 0.58, -0.1, 0.13, leafMatA],
             ];
             for (const [bx, by, bz, br, mat] of clusters) {
-              const foliage = new THREE.Mesh(new THREE.DodecahedronGeometry(br * s, 0), mat);
+              const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(br * s, 1), mat);
+              foliage.scale.set(1.12, 0.84, 1.08);
               foliage.position.set(bx * s, by * s, bz * s);
               foliage.rotation.set(r() * 3, r() * 3, 0);
               foliage.castShadow = foliage.receiveShadow = true;

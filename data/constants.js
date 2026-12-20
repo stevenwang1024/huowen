@@ -226,9 +226,96 @@ export const SKIN = [
   { n: '白银', silver: 1 },
 ];
 
+/* 3D Visible Armor Tiers & Unlockable Cosmetic Skins */
+export const OUTFITS = {
+  trainee: {
+    id: 'trainee',
+    n: '见习轻甲',
+    tier: 'Lv1 默认',
+    desc: '轻便机动战甲与短披风，适合见习阶段行军作战',
+    unlockType: 'free',
+    cost: 0,
+    badge: '默认',
+    palette: null, // uses unit's natural look
+  },
+  promoted: {
+    id: 'promoted',
+    n: '晋升重甲披风',
+    tier: 'Lv10 / 转职解锁',
+    desc: '镀金肩甲、纹章胸甲与曳地长披风，彰显高阶骑士威仪',
+    unlockType: 'promoted',
+    cost: 0,
+    badge: '晋升',
+    palette: { trim: '#e6be58', capeScale: 1.35, pauldronScale: 1.28, crown: true },
+  },
+  frostcrow_royal: {
+    id: 'frostcrow_royal',
+    n: '霜鸦礼装',
+    tier: '王室礼服皮肤',
+    desc: '银白霜纹礼甲与冰蓝天鹅绒斗篷，霜鸦骑团正统仪仗',
+    unlockType: 'shop',
+    cost: 280,
+    badge: '礼装',
+    palette: {
+      armor: '#e6edf6',
+      accent: '#2c548a',
+      cape: '#1f4273',
+      trim: '#d9e6f7',
+      metalness: 0.62,
+      roughness: 0.28,
+      capeScale: 1.32,
+      pauldronScale: 1.2,
+    },
+  },
+  winter_cloak: {
+    id: 'winter_cloak',
+    n: '寒冬斗篷',
+    tier: '外传 / 商队皮肤',
+    desc: '北境厚毛领霜狼斗篷与玄铁护臂，抵御凛冬风雪',
+    unlockType: 'shop',
+    cost: 260,
+    badge: '北境',
+    palette: {
+      armor: '#4a5568',
+      accent: '#2c3440',
+      cape: '#3b4a5e',
+      trim: '#dce6f0',
+      furTrim: '#e8eef5',
+      metalness: 0.45,
+      roughness: 0.48,
+      capeScale: 1.4,
+      pauldronScale: 1.15,
+    },
+  },
+  obsidian_oath: {
+    id: 'obsidian_oath',
+    n: '誓约玄甲',
+    tier: '秘宝 / 商队皮肤',
+    desc: '曜石黑曜重甲缀以赤金铭文与猩红战袍，气场慑人',
+    unlockType: 'shop',
+    cost: 340,
+    badge: '玄甲',
+    palette: {
+      armor: '#252630',
+      accent: '#8a232b',
+      cape: '#6e1922',
+      trim: '#e4b74f',
+      metalness: 0.78,
+      roughness: 0.24,
+      capeScale: 1.38,
+      pauldronScale: 1.32,
+      glowTrim: '#f0a840',
+    },
+  },
+};
+
+export const OUTFIT_ORDER = ['trainee', 'promoted', 'frostcrow_royal', 'winter_cloak', 'obsidian_oath'];
+
 export const BOOK_COST = 200;
 export const TRAIN_COST = 120;
 export const WUP_COST = [150, 250, 400];
+export const WUP_ORE = [1, 2, 3];
+export const SEAL_COST = 300;
 export const PROM_LV = 10;
 
 export const GAME_TITLE = '残冬之剑';

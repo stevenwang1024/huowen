@@ -10,18 +10,89 @@ try {
 } catch {
   CAMP = null;
 }
-if (!CAMP) CAMP = { pts: 600, books: {}, u: {}, sup: {}, fallen: [], recruited: [], trainUsed: {} };
+if (!CAMP) {
+  CAMP = {
+    pts: 650,
+    ore: 4,
+    seals: 1,
+    books: {},
+    u: {},
+    sup: {},
+    fallen: [],
+    recruited: [],
+    trainUsed: {},
+    unlockedSkins: ['frostcrow_royal'],
+    inventory: ['steel_sword', 'steel_lance', 'hunter_bow'],
+    clearedSide: [],
+    skirmishSeed: 1,
+    worldNode: 'node_ch0',
+    partyGlobal: {},
+  };
+}
 if (!CAMP.sup) CAMP.sup = {};
 if (!CAMP.fallen) CAMP.fallen = [];
 if (!CAMP.recruited) CAMP.recruited = [];
 if (!CAMP.trainUsed) CAMP.trainUsed = {};
+if (CAMP.ore == null) CAMP.ore = 4;
+if (CAMP.seals == null) CAMP.seals = 1;
+if (!CAMP.unlockedSkins) CAMP.unlockedSkins = ['frostcrow_royal'];
+if (!CAMP.inventory) CAMP.inventory = ['steel_sword', 'steel_lance', 'hunter_bow'];
+if (!CAMP.clearedSide) CAMP.clearedSide = [];
+if (!CAMP.skirmishSeed) CAMP.skirmishSeed = 1;
+if (!CAMP.worldNode) CAMP.worldNode = 'node_ch0';
+if (!CAMP.partyGlobal) CAMP.partyGlobal = {};
 
 export function getCamp() {
   return CAMP;
 }
 
 export function cu(name) {
-  return CAMP.u[name] || (CAMP.u[name] = { learn: [], eq: [], cls: null, skin: 0, wup: {} });
+  const rec = CAMP.u[name] || (CAMP.u[name] = { learn: [], eq: [], cls: null, skin: 0, wup: {} });
+  if (!rec.wup) rec.wup = {};
+  if (!rec.extraWps) rec.extraWps = [];
+  if (!rec.outfit) rec.outfit = 'auto';
+  return rec;
+}
+
+export function resolveUnitOutfit(u) {
+  const c = cu(u.name);
+  const chosen = u.outfit || c.outfit || 'auto';
+  if (chosen === 'auto') return u.prom ? 'promoted' : 'trainee';
+  return chosen;
+}
+
+export function isOutfitUnlocked(u, outfitId) {
+  if (outfitId === 'trainee') return true;
+  if (outfitId === 'promoted') return !!u.prom;
+  return CAMP.unlockedSkins.includes(outfitId);
+}
+
+export function unlockSkin(skinId) {
+  if (!CAMP.unlockedSkins.includes(skinId)) {
+    CAMP.unlockedSkins.push(skinId);
+    saveCamp();
+  }
+}
+
+export function equipUnitWeapon(u, weaponId) {
+  if (!u || !weaponId || !u.wps.includes(weaponId)) return;
+  const idx = u.wps.indexOf(weaponId);
+  if (idx > 0) {
+    u.wps.splice(idx, 1);
+    u.wps.unshift(weaponId);
+  }
+  u.eqWeapon = weaponId;
+  const c = cu(u.name);
+  c.eqWeapon = weaponId;
+  saveCamp();
+}
+
+export function getEquippedWeaponId(u) {
+  if (!u || !u.wps || !u.wps.length) return 'iron_sword';
+  if (u.eqWeapon && u.wps.includes(u.eqWeapon)) return u.eqWeapon;
+  const c = u.team === 'p' ? cu(u.name) : null;
+  if (c && c.eqWeapon && u.wps.includes(c.eqWeapon)) return c.eqWeapon;
+  return u.wps.find((id) => id !== 'heal') || u.wps[0];
 }
 
 export function saveCamp() {
@@ -98,12 +169,25 @@ export function baseStats(u) {
 export function applyCamp(u) {
   const c = cu(u.name);
   u.bw = [...u.wps];
+  for (const ew of c.extraWps || []) {
+    if (!u.bw.includes(ew)) u.bw.push(ew);
+    if (!u.wps.includes(ew)) u.wps.push(ew);
+  }
   u.baseCls = u.cls;
   u.eq = [...c.eq];
   u.skin = c.skin || 0;
+  u.outfit = c.outfit || 'auto';
   u.wup = { ...c.wup };
   if (c.cls && c.cls !== u.cls && COPT[u.name] && COPT[u.name].includes(c.cls)) {
     setClass(u, c.cls);
+  }
+  if (c.eqWeapon && u.wps.includes(c.eqWeapon)) {
+    const idx = u.wps.indexOf(c.eqWeapon);
+    if (idx > 0) {
+      u.wps.splice(idx, 1);
+      u.wps.unshift(c.eqWeapon);
+    }
+    u.eqWeapon = c.eqWeapon;
   }
 }
 
@@ -126,6 +210,12 @@ export function doPromote(u) {
   }
   u.mov++;
   addW(u, PROMW[u.name]);
+  const c = cu(u.name);
+  if (PROMW[u.name] && !c.extraWps.includes(PROMW[u.name])) c.extraWps.push(PROMW[u.name]);
+  if (c.outfit === 'auto' || c.outfit === 'trainee') {
+    c.outfit = 'promoted';
+    u.outfit = 'promoted';
+  }
   if (onClearArt) onClearArt(u);
   return { old, b };
 }
@@ -138,6 +228,20 @@ export function loadParty(i) {
   }
 }
 
+export function saveGlobalUnits(units) {
+  if (!CAMP.partyGlobal) CAMP.partyGlobal = {};
+  for (const u of units.filter((x) => x.team === 'p')) {
+    if (ctxState.MODE === 'classic' && u.hp <= 0) continue;
+    CAMP.partyGlobal[u.name] = { lv: u.lv, exp: u.exp, s: baseStats(u), prom: u.prom ? 1 : 0 };
+    const c = cu(u.name);
+    c.outfit = u.outfit || c.outfit || 'auto';
+    c.wup = { ...(u.wup || {}) };
+    c.eq = [...(u.eq || [])];
+    c.eqWeapon = getEquippedWeaponId(u);
+  }
+  saveCamp();
+}
+
 export function saveParty(i) {
   if (!ctxState.S) return;
   const o = {};
@@ -145,6 +249,7 @@ export function saveParty(i) {
     if (ctxState.MODE === 'classic' && u.hp <= 0) continue;
     o[u.name] = { lv: u.lv, exp: u.exp, s: baseStats(u), prom: u.prom ? 1 : 0 };
   }
+  saveGlobalUnits(ctxState.S.units);
   try {
     localStorage.setItem('hw_party_v2_' + i, JSON.stringify(o));
   } catch {
@@ -190,6 +295,46 @@ export function mkEnemy(sp) {
   return e;
 }
 
+export function buildPersistentRoster(minPlv = 0) {
+  const templates = [...PL];
+  if (CAMP.recruited && CAMP.recruited.includes('雷文') && RECRUIT_PL.雷文) {
+    templates.push(RECRUIT_PL.雷文);
+  }
+  const activeTemplates = templates.filter(
+    (p) => p.lord || ctxState.MODE !== 'classic' || !(CAMP.fallen && CAMP.fallen.includes(p.name))
+  );
+  const gParty = CAMP.partyGlobal || {};
+  return activeTemplates.map((p, i) => {
+    const o = JSON.parse(JSON.stringify(p));
+    const lvBoost = Math.max(0, minPlv - (p.name === '雷文' ? 2 : 0));
+    o.s = grow(o.s, o.gr, lvBoost);
+    o.lv += lvBoost;
+    const saved = gParty[o.name];
+    if (saved && (saved.lv >= o.lv || saved.prom)) {
+      o.lv = Math.max(saved.lv, o.lv);
+      o.exp = saved.exp || 0;
+      o.s = saved.s.map((v, k) => Math.max(v, o.s[k]));
+      if (saved.prom) {
+        o.prom = 1;
+        o.mov++;
+        if (!o.wps.includes(PROMW[o.name])) o.wps.push(PROMW[o.name]);
+      }
+    }
+    const x = EXTRA_W[o.name];
+    if (x && ctxState.PROG >= x[0] && !o.wps.includes(x[1])) o.wps.push(x[1]);
+    const u = makeUnit({ ...o, team: 'p', x: i, y: 0, vul: ctxState.DF.vul });
+    applyCamp(u);
+    if (!u.prom && u.lv >= PROM_LV) doPromote(u);
+    return u;
+  });
+}
+
+export function getPartyAvgLevel() {
+  const us = buildPersistentRoster(0);
+  if (!us.length) return 3;
+  return us.reduce((s, u) => s + u.lv, 0) / us.length;
+}
+
 export function buildRoster() {
   resetUid();
   const CH = ctxState.CH;
@@ -197,11 +342,12 @@ export function buildRoster() {
   const DF = ctxState.DF;
   const ps = CH.ps;
   const party = loadParty(CHI);
+  const gParty = CAMP.partyGlobal || {};
   ctxState.S_carry = 0;
 
-  // Build active player roster: core 7 + recruited allies (from chapter 3 onward) minus permanent classic casualties
+  // Build active player roster: core 7 + recruited allies minus permanent classic casualties
   const templates = [...PL];
-  if (CHI >= 3 && CAMP.recruited && CAMP.recruited.includes('雷文') && RECRUIT_PL.雷文) {
+  if ((CHI >= 3 || CH.isSide || CH.isSkirmish) && CAMP.recruited && CAMP.recruited.includes('雷文') && RECRUIT_PL.雷文) {
     templates.push(RECRUIT_PL.雷文);
   }
 
@@ -211,13 +357,15 @@ export function buildRoster() {
 
   const P = activeTemplates.map((p, i) => {
     const o = JSON.parse(JSON.stringify(p));
-    const lvBoost = Math.max(0, CH.plv - (p.name === '雷文' ? 2 : 0));
+    const lvBoost = Math.max(0, (CH.plv || 0) - (p.name === '雷文' ? 2 : 0));
     o.s = grow(o.s, o.gr, lvBoost);
     o.lv += lvBoost;
-    const c = party && party[o.name];
+    const c = (gParty[o.name] && (!party || !party[o.name] || gParty[o.name].lv >= party[o.name].lv))
+      ? gParty[o.name]
+      : party && party[o.name];
     if (c && (c.lv >= o.lv || c.prom)) {
       o.lv = Math.max(c.lv, o.lv);
-      o.exp = c.exp;
+      o.exp = c.exp || 0;
       o.s = c.s.map((v, k) => Math.max(v, o.s[k]));
       ctxState.S_carry = 1;
       if (c.prom) {
@@ -227,7 +375,7 @@ export function buildRoster() {
       }
     }
     const x = EXTRA_W[o.name];
-    if (x && CHI >= x[0] && !o.wps.includes(x[1])) o.wps.push(x[1]);
+    if (x && Math.max(CHI, ctxState.PROG) >= x[0] && !o.wps.includes(x[1])) o.wps.push(x[1]);
     const spawn = ps[i] || ps[ps.length - 1];
     const u = makeUnit({ ...o, team: 'p', x: spawn[0], y: spawn[1], vul: DF.vul });
     applyCamp(u);

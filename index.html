@@ -5,31 +5,91 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='12' fill='%231d2624'/><text x='50%' y='54%' dominant-baseline='middle' text-anchor='middle' font-size='38' fill='%23e6c784'>⚔</text></svg>">
 <title>残冬之剑</title>
-<meta name="description" content="《残冬之剑》— 原创全 3D 火纹风回合制战棋 RPG：PBR 立体战场、可动骨骼 3D 角色、3D 特写战斗运镜、多表情 VN 演出、支援对话与营地养成系统。">
+<meta name="description" content="《残冬之剑》— 原创全 3D 火纹风回合制战棋 RPG：7.5 头身写实角色、3D 实景互动过场、瓦尔德兰大陆 3D 大地图与实时换装整备。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@600;900&family=Noto+Sans+SC:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
+<!-- 3D Live Interactive Cutscene Stage (replaces giant half-screen 2D portraits) -->
 <div class="vn" id="vn">
+  <div class="vn-stage3d" id="vnStage3d"></div>
   <div class="bg" id="vnBg"></div>
   <div class="cg" id="vnCg"></div>
+  <div class="vn-letterbox top"></div>
+  <div class="vn-letterbox bot"></div>
   <div class="shade"></div>
-  <canvas class="vch L off" id="vnL" width="416" height="512"></canvas>
-  <canvas class="vch R off" id="vnR" width="416" height="512"></canvas>
-  <div class="box" id="vnBox">
-    <div class="nm-row"><div class="nm" id="vnNm"></div><span class="expr-badge" id="vnExprBadge"></span></div>
-    <div id="vnTx"></div>
+  <div class="vn-cinematic-dock">
+    <div class="vn-inset-wrap" id="vnInsetWrap">
+      <canvas id="vnInset" width="240" height="296"></canvas>
+    </div>
+    <div class="box" id="vnBox">
+      <div class="nm-row"><div class="nm" id="vnNm"></div><span class="expr-badge" id="vnExprBadge"></span></div>
+      <div id="vnTx"></div>
+    </div>
   </div>
   <div class="card" id="vnCard"></div>
   <div class="flash" id="vnFlash"></div>
   <div class="ctl"><button id="vnAuto">自动</button><button id="vnSkip">跳过 ▶▶</button></div>
 </div>
 
+<!-- Grand 3D Valdland Continent World Map Mode -->
+<div class="worldmap" id="worldmap">
+  <div class="wm-canvas-host" id="wmCanvasHost"></div>
+  <div class="wm-topbar">
+    <div class="wm-brand">
+      <h2>瓦尔德兰大陆</h2>
+      <small>霜鸦骑团 · 战略行军沙盘（拖拽旋转 · 滚轮缩放 · 点击据点行军）</small>
+    </div>
+    <div class="wm-resources" id="wmResources"></div>
+    <div class="wm-actions">
+      <button id="wmBtnRoster" class="wm-act-pri">⚔ 军团整备 (3D 换装)</button>
+      <button id="wmBtnSupport">✦ 支援图鉴</button>
+      <button id="wmBtnCaravan">⚖ 军需商队</button>
+      <button id="wmBtnTitle">返回标题</button>
+    </div>
+  </div>
+  <div class="wm-left-rail">
+    <div class="wm-rail-hd">战略据点</div>
+    <div class="wm-node-list" id="wmNodeList"></div>
+  </div>
+  <div class="wm-card" id="wmCard"></div>
+  <div class="wm-shop-modal" id="wmShopModal"></div>
+</div>
+
+<!-- Visual 3D Real-Time Dress-Up & Roster Studio -->
+<div class="roster3d" id="roster3d">
+  <div class="r3-top">
+    <b id="r3Title">霜鸦骑团 · 3D 军团整备与实时换装</b>
+    <div class="r3-res" id="r3Res"></div>
+    <button id="r3GoBtn" class="r3-go">整备完毕 · 出击 ▶</button>
+  </div>
+  <div class="r3-body">
+    <div class="r3-left">
+      <div class="r3-stage-host" id="r3StageHost"></div>
+      <div class="r3-cam-bar">
+        <button id="r3CamFull">全身展示</button>
+        <button id="r3CamClose">半身特写</button>
+        <button id="r3CamPose">✦ 挥舞动作</button>
+        <span class="r3-hint">拖拽 360° 旋转 · 滚轮缩放</span>
+      </div>
+      <div class="r3-hero-plate" id="r3HeroPlate"></div>
+    </div>
+    <div class="r3-right">
+      <div class="r3-strip" id="r3RosterStrip"></div>
+      <div class="r3-stats" id="r3Stats"></div>
+      <div class="r3-tabs" id="r3Tabs"></div>
+      <div class="r3-msg" id="r3Msg"></div>
+      <div class="r3-tab-body" id="r3TabBody"></div>
+    </div>
+  </div>
+</div>
+
 <header>
   <h1>残冬之剑<small id="chn">序章 · 白榆林道</small></h1>
   <div class="turn">第 <b id="tn">1</b> 回合 · <span id="ph">我军</span> · <span id="dfn">普通</span></div>
   <div class="bar">
+    <button id="bWorld" title="前往瓦尔德兰大陆 3D 大地图">大地图</button>
     <button id="bDanger" title="显示全部敌军攻击范围 (D)">危险区域</button>
     <button id="bPulse" title="回溯上一个行动 (R)">时之沙 <span id="pc">6</span></button>
     <button id="bEnd" title="结束我军回合 (E)">结束回合</button>
@@ -61,7 +121,10 @@
           <div class="pick" id="pDiff"></div>
           <div class="pick" id="pMode"></div>
           <div class="pick ch" id="pCh"></div>
-          <button id="bStart" disabled>开始游戏</button>
+          <div class="title-btns">
+            <button id="bStart" disabled>开始征程 ▶</button>
+            <button id="bTitleWorld" disabled>3D 瓦尔德兰大地图</button>
+          </div>
           <div class="ld" id="ld">正在载入素材…</div>
         </div>
       </div>
@@ -70,7 +133,7 @@
           <h2 id="eh"></h2>
           <p id="ep"></p>
           <div class="eb">
-            <button id="bNext">下一章 ▶</button>
+            <button id="bNext">前往瓦尔德兰大地图 ▶</button>
             <button id="bRe">重新开始</button>
             <button id="bTitle">返回标题</button>
           </div>

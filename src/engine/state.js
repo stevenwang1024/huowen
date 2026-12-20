@@ -74,9 +74,15 @@ export function setDifficulty(dk) {
   }
 }
 
-export function setChapter(i) {
-  ctxState.CHI = i;
-  const ch = CHS[i];
+export function setChapter(iOrObj) {
+  let ch;
+  if (typeof iOrObj === 'object' && iOrObj !== null) {
+    ch = iOrObj;
+    ctxState.CHI = ch.chIndex != null ? ch.chIndex : ctxState.PROG;
+  } else {
+    ctxState.CHI = iOrObj;
+    ch = CHS[iOrObj];
+  }
   ctxState.CH = ch;
   ctxState.MAP.length = 0;
   for (const r of ch.map) ctxState.MAP.push(r.split(''));

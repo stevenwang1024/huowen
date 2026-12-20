@@ -1,16 +1,37 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import assetManifest from 'virtual:asset-manifest';
-import { TEAM, TS } from '../../data/constants.js';
+import { TEAM, TS, OUTFITS } from '../../data/constants.js';
 import { WP } from '../../data/weapons.js';
-import { artOf, canonIdOf } from '../../data/units.js';
+import { artOf, canonIdOf, PL, NPC, RECRUIT_PL } from '../../data/units.js';
 import { ctxState, mtOf } from '../engine/state.js';
+import { resolveUnitOutfit, getEquippedWeaponId } from '../engine/camp.js';
 import { H } from './terrain3d.js';
+import { WeaponAttachmentSystem } from './weapons3d.js';
 
 const glbProbeCache = new Map();
 const availableUnitModels = new Set(assetManifest.unitModels || []);
 let sharedLoader = null;
+
+/* Realistic 7.5-head character target heights (meters, normalized to 1.75-1.95 range) */
+export const UNIT_HEIGHTS = {
+  serena: 1.76,
+  gareth: 1.92,
+  duran: 1.88,
+  fiona: 1.75,
+  leon: 1.8,
+  julian: 1.83,
+  cecilia: 1.75,
+  raven: 1.86,
+  baldwin: 1.9,
+  isolde: 1.79,
+  grunwald: 1.94,
+  balke: 1.9,
+  zahad: 1.89,
+  freya: 1.78,
+};
 
 function getGltfLoader() {
   if (!sharedLoader) {
@@ -46,20 +67,134 @@ async function probeAndLoadUnitGlb(candidateIds) {
   return null;
 }
 
-function makeStylizedMat(color, opts = {}) {
-  const mat = new THREE.MeshStandardMaterial({
+function makeMat(color, opts = {}) {
+  return new THREE.MeshStandardMaterial({
     color: new THREE.Color(color),
-    roughness: opts.roughness ?? 0.52,
-    metalness: opts.metalness ?? 0.12,
+    roughness: opts.roughness ?? 0.5,
+    metalness: opts.metalness ?? 0.15,
     emissive: new THREE.Color(opts.emissive || 0x000000),
     emissiveIntensity: opts.emissiveIntensity ?? 0,
     side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   });
-  return mat;
 }
 
-/* Enhance imported external GLB materials with stylized FE rim highlight & shadow casting */
-function stylizeGlb(sceneObj, teamHex) {
+function getOutfitConfig(u, explicitOutfit) {
+  const id = explicitOutfit || (u && u.team === 'p' ? resolveUnitOutfit(u) : u && u.prom ? 'promoted' : 'trainee');
+  return OUTFITS[id] || OUTFITS.trainee;
+}
+
+/* Resolve a named character (player or NPC/boss) into a clean unit descriptor for Cutscenes / World Map */
+export function resolveActorDescriptor(name) {
+  const clean = String(name || '').split(' ').pop();
+  // Check active battle units first
+  if (ctxState.S && ctxState.S.units) {
+    const live = ctxState.S.units.find((u) => u.name === name || u.name.split(' ').pop() === clean);
+    if (live) return live;
+  }
+  const fromPl = PL.find((p) => p.name === clean) || (RECRUIT_PL[clean] ? RECRUIT_PL[clean] : null);
+  if (fromPl) {
+    return {
+      ...fromPl,
+      id: `actor_${fromPl.unitId}`,
+      team: 'p',
+      wup: {},
+    };
+  }
+  const presets = {
+    巴尔德温: {
+      unitId: 'baldwin',
+      name: '巴尔德温',
+      cls: 'lord',
+      team: 'p',
+      prom: 1,
+      wps: ['silver_sword'],
+      look: { hair: '#e4e8f0', eye: '#4a7bb8', armor: '#d8dee8', style: 0, acc: 'circlet' },
+    },
+    伊索尔德: {
+      unitId: 'isolde',
+      name: '伊索尔德',
+      cls: 'mage',
+      team: 'e',
+      boss: 1,
+      prom: 1,
+      wps: ['arcane_staff'],
+      look: { hair: '#1d1c24', eye: '#e09a3a', armor: '#5a1e2a', style: 1, acc: 'crown' },
+    },
+    格伦瓦尔德: {
+      unitId: 'grunwald',
+      name: '格伦瓦尔德',
+      cls: 'count',
+      team: 'e',
+      boss: 1,
+      prom: 1,
+      wps: ['steel_lance'],
+      look: { hair: '#b8bcc4', eye: '#a83a2a', armor: '#3a3b42', style: 0, acc: 'scar' },
+    },
+    巴尔克: {
+      unitId: 'balke',
+      name: '巴尔克',
+      cls: 'fighter',
+      team: 'e',
+      boss: 1,
+      wps: ['battle_axe'],
+      look: { hair: '#4a2d1b', eye: '#553322', armor: '#6e4934', style: 3, acc: 'band' },
+    },
+    扎哈德: {
+      unitId: 'zahad',
+      name: '扎哈德',
+      cls: 'wyvern',
+      team: 'e',
+      boss: 1,
+      prom: 1,
+      wps: ['battle_axe'],
+      look: { hair: '#2a221d', eye: '#c48a34', armor: '#4c523c', style: 3, acc: 'helm' },
+    },
+    芙蕾雅: {
+      unitId: 'freya',
+      name: '芙蕾雅',
+      cls: 'falcon',
+      team: 'p',
+      prom: 1,
+      wps: ['silver_lance'],
+      look: { hair: '#b6d4f0', eye: '#3c78b8', armor: '#e2eaf4', style: 1, acc: 'circlet' },
+    },
+    村长: {
+      unitId: 'villager',
+      name: '村长',
+      cls: 'priest',
+      team: 'p',
+      wps: ['heal'],
+      look: { hair: '#9a968e', eye: '#5a4a3a', armor: '#7a6852', style: 0 },
+    },
+    老猎户: {
+      unitId: 'hunter_npc',
+      name: '老猎户',
+      cls: 'archer',
+      team: 'p',
+      wps: ['hunter_bow'],
+      look: { hair: '#6a5b4a', eye: '#4a3d2a', armor: '#5a6342', style: 0 },
+    },
+  };
+  if (presets[clean]) {
+    return { id: `actor_${presets[clean].unitId}`, wup: {}, ...presets[clean] };
+  }
+  return {
+    id: `actor_${clean || 'knight'}`,
+    unitId: NPC[clean] || 'soldier',
+    name: clean || '骑士',
+    cls: 'soldier',
+    team: 'e',
+    wps: ['iron_lance'],
+    wup: {},
+    look: { hair: '#4a3b2c', eye: '#444', armor: '#68544c', style: 0, acc: 'helm' },
+  };
+}
+
+/* Enhance imported external GLB materials with Fire Emblem hybrid shading:
+ * Soft luminous Japanese 3D anime skin/hair + crisp PBR metallic armor reflections.
+ */
+function stylizeGlb(sceneObj, teamHex, outfitCfg) {
+  const pal = outfitCfg && outfitCfg.palette;
   sceneObj.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
@@ -68,410 +203,608 @@ function stylizeGlb(sceneObj, teamHex) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach((m) => {
         if (m.isMeshStandardMaterial) {
-          m.roughness = Math.max(0.35, m.roughness ?? 0.55);
-          m.emissive = new THREE.Color(teamHex);
-          m.emissiveIntensity = 0.06;
+          const idStr = `${o.name || ''} ${m.name || ''}`;
+          const isSkinOrFace = /face|skin|head|cheek|eye|mouth|body_skin/i.test(idStr);
+          const isHair = /hair|bang|pony|braid/i.test(idStr);
+          if (isSkinOrFace) {
+            // Soft luminous Japanese 3D anime skin (no harsh Western CGI specular)
+            m.metalness = 0.0;
+            m.roughness = 0.72;
+            m.envMapIntensity = 0.45;
+            m.emissive = new THREE.Color('#4a2d22');
+            m.emissiveIntensity = 0.14;
+          } else if (isHair) {
+            m.metalness = 0.06;
+            m.roughness = 0.44;
+            m.envMapIntensity = 0.85;
+            m.emissive = new THREE.Color(teamHex);
+            m.emissiveIntensity = 0.03;
+          } else {
+            // Crisp PBR metallic fantasy armor & cloth
+            m.roughness = Math.max(0.22, Math.min(0.82, m.roughness ?? 0.42));
+            m.envMapIntensity = 1.25;
+            if (pal && pal.armor && /armor|plate|chest|cloth|cape/i.test(idStr)) {
+              m.color.lerp(new THREE.Color(pal.armor), 0.45);
+            }
+            m.emissive = new THREE.Color(pal && pal.glowTrim ? pal.glowTrim : teamHex);
+            m.emissiveIntensity = pal && pal.glowTrim ? 0.14 : 0.04;
+          }
         }
       });
     }
   });
 }
 
-function buildWeapon3D(weaponType, isPromoted, isStaffUser) {
-  const g = new THREE.Group();
-  const steelMat = makeStylizedMat(isPromoted ? '#f4f7fc' : '#cfd8e4', { roughness: 0.25, metalness: 0.82 });
-  const goldMat = makeStylizedMat('#e0b44c', { roughness: 0.3, metalness: 0.85 });
-  const woodMat = makeStylizedMat('#724c28', { roughness: 0.8 });
-
-  if (weaponType === 'sword') {
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.12, 6), woodMat);
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.032), goldMat);
-    guard.position.y = 0.06;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.44, 0.012), steelMat);
-    blade.position.y = 0.28;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.09, 4), steelMat);
-    tip.position.y = 0.54;
-    tip.rotation.y = Math.PI / 4;
-    g.add(grip, guard, blade, tip);
-  } else if (weaponType === 'lance') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.92, 6), woodMat);
-    shaft.position.y = 0.25;
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.04, 6), goldMat);
-    collar.position.y = 0.72;
-    const head = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.22, 4), steelMat);
-    head.position.y = 0.84;
-    const pennant = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.12, 0.07),
-      makeStylizedMat('#d64538', { doubleSide: true })
-    );
-    pennant.position.set(0.06, 0.68, 0);
-    g.add(shaft, collar, head, pennant);
-  } else if (weaponType === 'axe') {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.62, 6), woodMat);
-    shaft.position.y = 0.22;
-    const axeHead = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.028), steelMat);
-    axeHead.position.set(0.07, 0.48, 0);
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.2, 0.014), makeStylizedMat('#eef4fa', { metalness: 0.9, roughness: 0.2 }));
-    edge.position.set(0.16, 0.48, 0);
-    g.add(shaft, axeHead, edge);
-  } else if (weaponType === 'bow') {
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.018, 6, 12, Math.PI * 1.05), woodMat);
-    arc.rotation.z = -Math.PI * 0.52;
-    arc.position.set(0.06, 0.08, 0);
-    const string = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.46, 4), makeStylizedMat('#eee'));
-    string.position.set(-0.02, 0.08, 0);
-    const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.36, 4), woodMat);
-    arrow.rotation.z = Math.PI / 2;
-    arrow.position.set(0.12, 0.08, 0);
-    g.add(arc, string, arrow);
-  } else if (weaponType === 'anima' || weaponType === 'light') {
-    const coverCol = weaponType === 'light' ? '#e8cf72' : '#9c3224';
-    const tome = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 0.045), makeStylizedMat(coverCol, { roughness: 0.45 }));
-    tome.position.set(0.02, 0.08, 0.04);
-    tome.rotation.y = 0.35;
-    const orb = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.065, 0),
-      makeStylizedMat(weaponType === 'light' ? '#fff3b8' : '#ff7b38', {
-        emissive: weaponType === 'light' ? '#ffd264' : '#ff521a',
-        emissiveIntensity: 1.5,
-      })
-    );
-    orb.position.set(0.03, 0.26, 0.05);
-    g.add(tome, orb);
-  } else if (weaponType === 'staff' || isStaffUser) {
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.85, 6), goldMat);
-    shaft.position.y = 0.25;
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.014, 6, 12), goldMat);
-    halo.position.y = 0.72;
-    const gem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.05, 0),
-      makeStylizedMat('#8ce2ff', { emissive: '#5ac8ff', emissiveIntensity: 1.6 })
-    );
-    gem.position.y = 0.72;
-    g.add(shaft, halo, gem);
-  }
-
-  g.traverse((o) => {
-    if (o.isMesh) o.castShadow = true;
-  });
-  return g;
-}
-
-/* Build articulated mount (warhorse / winged pegasus / armored wyvern) */
-function buildMount3D(cls, teamColor) {
+/* Realistic Proportioned 3D Mount (Tall Warhorse / Winged Pegasus / Armored Wyvern)
+ * Scaled cleanly to 1:1 realistic human rider (~1.82m tall).
+ */
+function buildRealisticMount3D(cls, teamColor, outfitCfg) {
   const mount = new THREE.Group();
   const isWyvern = cls === 'wyvern';
   const isPeg = cls === 'peg' || cls === 'falcon' || cls === 'pegsis';
-  const bodyCol = isWyvern ? '#3d593a' : isPeg ? '#f2f4fa' : '#70492e';
-  const maneCol = isWyvern ? '#233222' : isPeg ? '#d9bc74' : '#3a2415';
+  const pal = outfitCfg && outfitCfg.palette;
+  const bodyCol = isWyvern ? '#385239' : isPeg ? '#f0f4fc' : '#654128';
+  const maneCol = isWyvern ? '#1f2d21' : isPeg ? '#dcc27c' : '#2c1b10';
+  const bardingCol = (pal && pal.cape) || teamColor;
 
-  const bodyMat = makeStylizedMat(bodyCol, { roughness: isWyvern ? 0.55 : 0.7 });
-  const accentMat = makeStylizedMat(maneCol, { roughness: 0.75 });
-  const saddleMat = makeStylizedMat(teamColor, { roughness: 0.55 });
+  const bodyMat = makeMat(bodyCol, { roughness: isWyvern ? 0.5 : 0.62, metalness: isWyvern ? 0.12 : 0.04 });
+  const accentMat = makeMat(maneCol, { roughness: 0.72 });
+  const bardingMat = makeMat(bardingCol, { roughness: 0.5, metalness: 0.18, doubleSide: true });
+  const steelMat = makeMat((pal && pal.trim) || '#cfd8e4', { roughness: 0.25, metalness: 0.85 });
 
-  // Torso barrel
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.56), bodyMat);
-  body.position.set(0, 0.34, 0);
-  body.castShadow = true;
-  mount.add(body);
+  // Sculpted muscular barrel torso (capsule-like stretched sphere + chest/haunch mass)
+  const chestMass = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 12), bodyMat);
+  chestMass.scale.set(0.88, 1.0, 1.15);
+  chestMass.position.set(0, 1.08, 0.34);
+  chestMass.castShadow = true;
 
-  // Barding / saddle cloth
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.28), saddleMat);
-  saddle.position.set(0, 0.38, 0);
-  mount.add(saddle);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.27, 0.92, 14), bodyMat);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.position.set(0, 1.07, 0);
+  barrel.castShadow = true;
 
-  // Neck & head
-  const neck = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.14), bodyMat);
-  neck.position.set(0, 0.52, 0.26);
-  neck.rotation.x = 0.42;
+  const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.31, 14, 12), bodyMat);
+  haunch.scale.set(0.88, 1.0, 1.1);
+  haunch.position.set(0, 1.07, -0.38);
+  haunch.castShadow = true;
+  mount.add(chestMass, barrel, haunch);
+
+  // Armored caparison / saddle cloth + gold-trimmed saddle
+  const barding = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.34, 0.72, 14, 1, false, -Math.PI * 0.75, Math.PI * 1.5), bardingMat);
+  barding.rotation.z = Math.PI / 2;
+  barding.rotation.y = Math.PI / 2;
+  barding.position.set(0, 1.08, -0.02);
+  const breastPlate = new THREE.Mesh(new THREE.SphereGeometry(0.33, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), steelMat);
+  breastPlate.rotation.x = Math.PI * 0.45;
+  breastPlate.position.set(0, 1.08, 0.42);
+  mount.add(barding, breastPlate);
+
+  // Arched sculpted neck + equine/draconic head + chamfron armor
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.66, 12), bodyMat);
+  neck.position.set(0, 1.42, 0.62);
+  neck.rotation.x = 0.48;
   neck.castShadow = true;
   mount.add(neck);
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 0.24), bodyMat);
-  head.position.set(0, 0.64, 0.36);
-  head.rotation.x = 0.18;
-  head.castShadow = true;
-  mount.add(head);
+  const headGrp = new THREE.Group();
+  headGrp.position.set(0, 1.72, 0.86);
+  headGrp.rotation.x = 0.28;
+  const skull = new THREE.Mesh(new THREE.SphereGeometry(0.135, 12, 10), bodyMat);
+  skull.scale.set(0.82, 0.92, 1.35);
+  const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.095, 0.28, 10), bodyMat);
+  muzzle.rotation.x = Math.PI / 2;
+  muzzle.position.set(0, -0.04, 0.19);
+  const chamfron = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 6), steelMat);
+  chamfron.rotation.x = Math.PI * 0.45;
+  chamfron.position.set(0, 0.06, 0.14);
+  headGrp.add(skull, muzzle, chamfron);
 
   if (isWyvern) {
-    // Wyvern horns & tail
-    for (const sx of [-0.06, 0.06]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.14, 5), accentMat);
-      horn.position.set(sx, 0.73, 0.32);
-      horn.rotation.x = -0.5;
-      mount.add(horn);
+    for (const sx of [-0.07, 0.07]) {
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.34, 6), accentMat);
+      horn.position.set(sx, 0.14, -0.08);
+      horn.rotation.set(-0.75, 0, sx * 2.2);
+      headGrp.add(horn);
     }
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.44, 6), bodyMat);
-    tail.position.set(0, 0.3, -0.44);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 1.18, 8), bodyMat);
+    tail.position.set(0, 0.96, -1.04);
     tail.rotation.x = -1.35;
     mount.add(tail);
   } else {
-    // Tail & mane
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.26, 0.07), accentMat);
-    tail.position.set(0, 0.28, -0.31);
-    tail.rotation.x = -0.25;
-    mount.add(tail);
+    // Ears, flowing mane, flowing horse tail
+    for (const sx of [-0.06, 0.06]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.11, 5), bodyMat);
+      ear.position.set(sx, 0.14, -0.04);
+      headGrp.add(ear);
+    }
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.56, 0.14), accentMat);
+    mane.position.set(0, 1.46, 0.48);
+    mane.rotation.x = 0.48;
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.72, 8), accentMat);
+    tail.position.set(0, 0.84, -0.78);
+    tail.rotation.x = -0.35;
+    mount.add(mane, tail);
   }
+  mount.add(headGrp);
 
-  // Articulated legs
+  // Slender articulated equine legs (upper leg + cannon bone + hoof)
   const legs = [];
   const legPos = [
-    [-0.1, 0.22, 0.19],
-    [0.1, 0.22, 0.19],
-    [-0.1, 0.22, -0.19],
-    [0.1, 0.22, -0.19],
+    [-0.17, 0.88, 0.42],
+    [0.17, 0.88, 0.42],
+    [-0.17, 0.88, -0.44],
+    [0.17, 0.88, -0.44],
   ];
+  const hoofMat = makeMat('#241c17', { roughness: 0.65 });
   for (const [lx, ly, lz] of legPos) {
     const p = new THREE.Group();
     p.position.set(lx, ly, lz);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.26, 6), bodyMat);
-    leg.position.y = -0.12;
-    leg.castShadow = true;
-    p.add(leg);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.048, 0.44, 8), bodyMat);
+    upper.position.y = -0.22;
+    upper.castShadow = true;
+    const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.4, 8), bodyMat);
+    lower.position.y = -0.62;
+    lower.castShadow = true;
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.07, 8), hoofMat);
+    hoof.position.y = -0.84;
+    p.add(upper, lower, hoof);
     mount.add(p);
     legs.push(p);
   }
 
-  // Flapping wings for Pegasus / Wyvern
+  // Sweeping layered wings for Pegasus & Wyvern
   const wings = [];
   if (isPeg || isWyvern) {
-    const wingMat = makeStylizedMat(isWyvern ? '#4c6d45' : '#f7f9ff', {
-      roughness: 0.5,
-      doubleSide: true,
-    });
+    const wingMat = makeMat(isWyvern ? '#4a6842' : '#f6f9ff', { roughness: 0.42, doubleSide: true });
+    const wingEdgeMat = makeMat(isWyvern ? '#2c3d29' : '#dce8fa', { roughness: 0.45, doubleSide: true });
     for (const side of [-1, 1]) {
       const wp = new THREE.Group();
-      wp.position.set(side * 0.14, 0.44, 0.04);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.28), wingMat);
-      wing.position.set(side * 0.23, 0.02, -0.02);
-      wing.castShadow = true;
-      wp.add(wing);
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 0.2), wingMat);
-      tip.position.set(side * 0.54, 0.06, -0.06);
-      tip.rotation.z = side * 0.24;
-      tip.castShadow = true;
-      wp.add(tip);
+      wp.position.set(side * 0.24, 1.24, 0.14);
+      const inner = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.038, 0.5), wingMat);
+      inner.position.set(side * 0.42, 0.08, -0.08);
+      inner.rotation.z = side * 0.18;
+      inner.castShadow = true;
+      const outer = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.03, 0.36), wingEdgeMat);
+      outer.position.set(side * 1.06, 0.22, -0.22);
+      outer.rotation.z = side * 0.32;
+      outer.rotation.y = -side * 0.18;
+      outer.castShadow = true;
+      wp.add(inner, outer);
       mount.add(wp);
       wings.push({ pivot: wp, side });
     }
   }
 
-  return { mount, legs, wings, riderY: isWyvern || isPeg ? 0.54 : 0.48, hoverY: isWyvern || isPeg ? 0.28 : 0 };
+  return {
+    mount,
+    legs,
+    wings,
+    riderY: 1.28,
+    hoverY: isWyvern || isPeg ? 0.42 : 0,
+  };
 }
 
-/* Build full articulated stylized 3D humanoid Fire Emblem character */
-function buildProceduralCharacter3D(u) {
+/* Build True 7.5-Head Realistic Dark-Fantasy Anime 3D Humanoid Character
+ * Total standing height: 1.75–1.95 units (7.5–7.8 head-to-body ratio, NO chibi/blocky shapes).
+ */
+export function buildRealisticHumanoid3D(u, opts = {}) {
   const root = new THREE.Group();
-  const L = u.look || { hair: '#8a6a4a', eye: '#333', armor: '#8a8a8a', style: 0 };
-  const teamCol = TEAM[u.team].c;
-  const moveType = mtOf(u);
-  const isMount = moveType === 'cav' || moveType === 'fly';
+  const L = u.look || { hair: '#8a6a4a', eye: '#3b6ea8', armor: '#96a0ac', style: 0 };
+  const teamCol = (TEAM[u.team] || TEAM.p).c;
+  const moveType = u.cls ? mtOf(u) : 'inf';
+  const isMount = !opts.dismounted && (moveType === 'cav' || moveType === 'fly');
   const isArmor = moveType === 'arm' || u.cls === 'count';
-  const scaleMod = u.boss ? 1.15 : isArmor ? 1.08 : 1.0;
+  const cid = canonIdOf(u);
+  const targetH = UNIT_HEIGHTS[cid] || (u.boss ? 1.92 : isArmor ? 1.88 : 1.82);
+  const outfitCfg = getOutfitConfig(u, opts.outfit);
+  const pal = outfitCfg.palette || null;
+  const isPromotedLook = outfitCfg.id !== 'trainee' || !!u.prom;
 
   let mountRig = null;
   if (isMount) {
-    mountRig = buildMount3D(u.cls, teamCol);
+    mountRig = buildRealisticMount3D(u.cls, teamCol, outfitCfg);
     root.add(mountRig.mount);
   }
 
   const bodyRoot = new THREE.Group();
   bodyRoot.position.y = mountRig ? mountRig.riderY : 0;
-  bodyRoot.scale.setScalar(scaleMod);
+  // Scale body so standing human is exact realistic height (1.75 - 1.95m)
+  const heightScale = targetH / 1.82;
+  bodyRoot.scale.setScalar(heightScale);
   root.add(bodyRoot);
 
-  const armorMat = makeStylizedMat(L.armor || '#99a0aa', { roughness: isArmor ? 0.36 : 0.55, metalness: isArmor ? 0.58 : 0.25 });
-  const teamMat = makeStylizedMat(teamCol, { roughness: 0.65, doubleSide: true });
-  const skinMat = makeStylizedMat(u.boss ? '#e4c5a8' : '#f4dac2', { roughness: 0.72 });
-  const hairMat = makeStylizedMat(L.hair || '#4a3525', { roughness: 0.65 });
-  const goldMat = makeStylizedMat('#dfb44c', { roughness: 0.3, metalness: 0.85 });
-  const bootMat = makeStylizedMat('#3a2b1e', { roughness: 0.82 });
-  const darkMat = makeStylizedMat('#221a16', { roughness: 0.6 });
+  // Outfit-aware PBR materials
+  const armorHex = (pal && pal.armor) || L.armor || '#98a2ae';
+  const capeHex = (pal && pal.cape) || teamCol;
+  const trimHex = (pal && pal.trim) || (isPromotedLook ? '#e6be58' : '#b4beca');
+  const accentHex = (pal && pal.accent) || (u.team === 'e' ? '#582224' : '#273a58');
 
-  // Legs (shorter when riding mount)
+  const armorMat = makeMat(armorHex, {
+    roughness: pal?.roughness ?? (isArmor ? 0.28 : 0.4),
+    metalness: pal?.metalness ?? (isArmor ? 0.72 : 0.45),
+  });
+  const undersuitMat = makeMat(accentHex, { roughness: 0.74, metalness: 0.06 });
+  const capeMat = makeMat(capeHex, { roughness: 0.68, metalness: 0.06, doubleSide: true });
+  const trimMat = makeMat(trimHex, {
+    roughness: 0.24,
+    metalness: 0.88,
+    emissive: pal?.glowTrim || '#000000',
+    emissiveIntensity: pal?.glowTrim ? 0.35 : 0,
+  });
+  // Soft Japanese 3D anime skin (luminous warm subsurface feel) + silky anime hair + crisp PBR metal armor
+  const skinMat = makeMat(u.boss ? '#f2d6c0' : '#fce4d2', {
+    roughness: 0.72,
+    metalness: 0.0,
+    emissive: '#4d2e22',
+    emissiveIntensity: 0.14,
+  });
+  skinMat.envMapIntensity = 0.42;
+  const hairMat = makeMat(L.hair || '#4a3525', {
+    roughness: 0.42,
+    metalness: 0.08,
+    emissive: L.hair || '#4a3525',
+    emissiveIntensity: 0.06,
+  });
+  const bootMat = makeMat('#2d221c', { roughness: 0.58, metalness: 0.16 });
+  const furMat = makeMat((pal && pal.furTrim) || '#e6ecf2', { roughness: 0.92, metalness: 0.0 });
+
+  // Pelvis / Hip anchor at y = 0.94 (long realistic legs: 0.94 / 1.82 = 51.6% of total height!)
+  const pelvisY = isMount ? 0.06 : 0.94;
+
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
-  leftLeg.position.set(-0.07, 0.28, 0);
-  rightLeg.position.set(0.07, 0.28, 0);
+  leftLeg.position.set(-0.105, pelvisY, 0);
+  rightLeg.position.set(0.105, pelvisY, 0);
 
-  if (!isMount) {
-    for (const lg of [leftLeg, rightLeg]) {
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.038, 0.18, 6), armorMat);
-      thigh.position.y = -0.09;
-      thigh.castShadow = true;
-      const boot = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.12, 0.11), bootMat);
-      boot.position.set(0, -0.22, 0.015);
-      boot.castShadow = true;
-      lg.add(thigh, boot);
+  const thighRTop = isArmor ? 0.095 : 0.078;
+  const thighRBot = isArmor ? 0.078 : 0.062;
+  const calfRTop = isArmor ? 0.072 : 0.056;
+  const calfRBot = isArmor ? 0.052 : 0.042;
+
+  for (const [idx, lg] of [leftLeg, rightLeg].entries()) {
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(thighRTop, thighRBot, 0.44, 10), undersuitMat);
+    thigh.position.y = -0.22;
+    thigh.castShadow = true;
+
+    // Armored cuisse (thigh plate)
+    const cuisse = new THREE.Mesh(new THREE.CylinderGeometry(thighRTop * 1.06, thighRBot * 1.04, 0.26, 10), armorMat);
+    cuisse.position.y = -0.2;
+    cuisse.castShadow = true;
+
+    // Sculpted knee poleyn
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(thighRBot * 1.06, 10, 8), trimMat);
+    knee.position.set(0, -0.45, 0.025);
+    knee.scale.set(0.95, 1.05, 0.88);
+
+    // Tapered shin greave
+    const greave = new THREE.Mesh(new THREE.CylinderGeometry(calfRTop, calfRBot, 0.38, 10), armorMat);
+    greave.position.y = -0.65;
+    greave.castShadow = true;
+
+    // Sculpted knight riding boot
+    const bootFoot = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.11, 0.22), bootMat);
+    bootFoot.position.set(0, -0.885, 0.048);
+    bootFoot.castShadow = true;
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), trimMat);
+    toeCap.scale.set(0.95, 0.72, 1.35);
+    toeCap.position.set(0, -0.895, 0.15);
+
+    lg.add(thigh, cuisse, knee, greave, bootFoot, toeCap);
+    if (isMount) {
+      lg.rotation.x = -0.58;
+      lg.rotation.z = idx === 0 ? 0.34 : -0.34;
     }
-    bodyRoot.add(leftLeg, rightLeg);
   }
+  bodyRoot.add(leftLeg, rightLeg);
 
-  // Torso + Armor + Pauldrons
+  // Torso group anchored at pelvis (y = 0.94 -> shoulders at +0.52 = 1.46)
   const torso = new THREE.Group();
-  torso.position.y = isMount ? 0.04 : 0.28;
+  torso.position.y = pelvisY;
   bodyRoot.add(torso);
 
-  const chestW = isArmor ? 0.34 : 0.24;
-  const chestD = isArmor ? 0.22 : 0.15;
-  const chest = new THREE.Mesh(new THREE.BoxGeometry(chestW, 0.28, chestD), armorMat);
-  chest.position.y = 0.14;
+  const hipW = isArmor ? 0.22 : 0.165;
+  const waistW = isArmor ? 0.19 : 0.135;
+  const chestW = isArmor ? 0.28 : 0.205;
+
+  // Sculpted tapered abdomen / waist corset
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(waistW * 1.08, hipW * 0.96, 0.24, 12), undersuitMat);
+  waist.scale.set(1.12, 1, 0.74);
+  waist.position.y = 0.12;
+  waist.castShadow = true;
+  torso.add(waist);
+
+  // Sculpted chest cuirass (tapered athletic V-silhouette)
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(chestW, waistW * 1.04, 0.32, 12), armorMat);
+  chest.scale.set(1.15, 1, 0.72);
+  chest.position.y = 0.38;
   chest.castShadow = true;
   torso.add(chest);
 
-  // Tabard / Waist skirt
-  const tabard = new THREE.Mesh(new THREE.CylinderGeometry(chestW * 0.48, chestW * 0.64, 0.16, 6), teamMat);
-  tabard.position.y = 0.02;
-  torso.add(tabard);
+  // Chest crest emblem & gorget collar
+  const gorget = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.024, 8, 16), trimMat);
+  gorget.rotation.x = Math.PI / 2;
+  gorget.position.set(0, 0.535, 0.01);
+  const chestCrest = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), trimMat);
+  chestCrest.scale.set(0.9, 1.35, 0.35);
+  chestCrest.position.set(0, 0.42, chestW * 0.72);
+  torso.add(gorget, chestCrest);
 
-  // Belt & emblem buckle
-  const belt = new THREE.Mesh(new THREE.BoxGeometry(chestW + 0.02, 0.04, chestD + 0.02), bootMat);
-  belt.position.y = 0.05;
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.055, 0.03), goldMat);
-  buckle.position.set(0, 0.05, chestD / 2 + 0.015);
+  // Sculpted waist belt + buckle + split battle skirt / armored faulds (tassets)
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(waistW * 1.15, waistW * 1.18, 0.06, 12), bootMat);
+  belt.scale.set(1.12, 1, 0.78);
+  belt.position.y = 0.12;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.068, 0.032), trimMat);
+  buckle.position.set(0, 0.12, waistW * 0.92);
   torso.add(belt, buckle);
 
-  // Shoulder pauldrons
-  const pRad = isArmor ? 0.1 : 0.065;
+  // Flowing split battle tassets & front/back tabard panels
+  const tabardFront = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.38, 0.022), capeMat);
+  tabardFront.position.set(0, -0.07, hipW * 0.76);
+  tabardFront.rotation.x = -0.1;
+  const tabardTrim = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.026), trimMat);
+  tabardTrim.position.set(0, -0.25, hipW * 0.79);
+  torso.add(tabardFront, tabardTrim);
+
   for (const sx of [-1, 1]) {
-    const pauldron = new THREE.Mesh(new THREE.SphereGeometry(pRad, 8, 6), u.prom ? goldMat : armorMat);
-    pauldron.position.set(sx * (chestW * 0.56), 0.24, 0);
-    pauldron.scale.set(1, 0.85, 1.05);
-    pauldron.castShadow = true;
-    torso.add(pauldron);
+    const tasset = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.28, 0.19), armorMat);
+    tasset.position.set(sx * (hipW * 0.92), -0.04, 0);
+    tasset.rotation.z = -sx * 0.16;
+    tasset.castShadow = true;
+    torso.add(tasset);
   }
 
-  // Flowing Cape
+  // Layered Shoulder Pauldrons (scales dynamically with Promoted / Royal / Obsidian outfits)
+  const pScale = (pal && pal.pauldronScale) || (isArmor ? 1.25 : 1.0);
+  const pRad = (isArmor ? 0.12 : 0.088) * pScale;
+  for (const sx of [-1, 1]) {
+    const pGrp = new THREE.Group();
+    pGrp.position.set(sx * (chestW * 1.12), 0.5, 0);
+    const mainDome = new THREE.Mesh(new THREE.SphereGeometry(pRad, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.65), armorMat);
+    mainDome.scale.set(1.12, 0.85, 1.1);
+    mainDome.rotation.z = -sx * 0.32;
+    mainDome.castShadow = true;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(pRad * 0.95, 0.014, 6, 14), trimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.rotation.y = sx * 0.32;
+    rim.position.y = -0.01;
+    pGrp.add(mainDome, rim);
+
+    if (isPromotedLook || isArmor) {
+      // Secondary layered winged pauldron tier
+      const tier2 = new THREE.Mesh(new THREE.SphereGeometry(pRad * 0.78, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.58), trimMat);
+      tier2.position.set(sx * 0.03, 0.055, 0);
+      tier2.rotation.z = -sx * 0.45;
+      pGrp.add(tier2);
+    }
+    torso.add(pGrp);
+  }
+
+  // Fur mantle collar for Winter Cloak / Northern Knights
+  if (pal && pal.furTrim) {
+    const furCollar = new THREE.Mesh(new THREE.TorusGeometry(chestW * 0.98, 0.068, 10, 18), furMat);
+    furCollar.rotation.x = Math.PI / 2;
+    furCollar.scale.set(1.12, 0.85, 1);
+    furCollar.position.set(0, 0.54, -0.01);
+    torso.add(furCollar);
+  }
+
+  // Sweeping Tapered Hero Cape / Mantle (multi-panel cloth silhouette)
   const capePivot = new THREE.Group();
-  capePivot.position.set(0, 0.26, -chestD * 0.52);
-  const capeMesh = new THREE.Mesh(new THREE.BoxGeometry(chestW * 0.92, 0.36, 0.025), teamMat);
-  capeMesh.position.set(0, -0.18, -0.02);
-  capeMesh.rotation.x = 0.16;
+  capePivot.position.set(0, 0.53, -chestW * 0.74);
+  const capeLen = (pal?.capeScale || (isPromotedLook ? 1.28 : 0.92)) * 0.82;
+  const capeGeo = new THREE.PlaneGeometry(chestW * 2.15, capeLen, 4, 6);
+  // Taper top narrower than billowing hem
+  const cPos = capeGeo.attributes.position;
+  for (let i = 0; i < cPos.count; i++) {
+    const cy = cPos.getY(i);
+    const frac = (capeLen * 0.5 - cy) / capeLen; // 0 at shoulders, 1 at hem
+    cPos.setX(i, cPos.getX(i) * (0.68 + frac * 0.56));
+    cPos.setZ(i, -Math.sin(frac * Math.PI) * 0.07 - frac * 0.08);
+  }
+  capeGeo.computeVertexNormals();
+  const capeMesh = new THREE.Mesh(capeGeo, capeMat);
+  capeMesh.position.set(0, -capeLen * 0.5, -0.02);
   capeMesh.castShadow = true;
   capePivot.add(capeMesh);
   torso.add(capePivot);
 
-  // Head + Stylized Eyes + Hair / Helmet / Accessories
+  // === Sculpted 7.5-Head Realistic Anime Head (head height ~0.235 out of 1.82!) ===
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.064, 0.11, 10), skinMat);
+  neck.position.y = 0.57;
+  torso.add(neck);
+
   const headGroup = new THREE.Group();
-  headGroup.position.y = 0.36;
+  headGroup.position.y = 0.725; // Top of head reaches ~0.725 + 0.155 + 0.94 = 1.82m!
   torso.add(headGroup);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), skinMat);
-  head.castShadow = true;
-  headGroup.add(head);
+  // Slender oval cranium + gently tapered anime jawline (NOT a round chibi ball!)
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.112, 16, 14), skinMat);
+  cranium.scale.set(0.88, 1.04, 0.94);
+  cranium.position.y = 0.02;
+  cranium.castShadow = true;
+  const jaw = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.11, 12), skinMat);
+  jaw.rotation.x = Math.PI;
+  jaw.scale.set(0.92, 1, 0.85);
+  jaw.position.set(0, -0.058, 0.012);
+  headGroup.add(cranium, jaw);
 
-  // Stylized anime eyes
-  const eyeMat = makeStylizedMat(L.eye || '#224488', { roughness: 0.2 });
-  for (const ex of [-0.038, 0.038]) {
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, 0.018), eyeMat);
-    eye.position.set(ex, 0.0, 0.105);
-    headGroup.add(eye);
+  // Refined Fire Emblem Japanese 3D anime face (expressive eyes + lash line + catchlight + delicate mouth)
+  const scleraMat = makeMat('#ffffff', { roughness: 0.15, emissive: '#ffffff', emissiveIntensity: 0.25 });
+  const irisMat = makeMat(L.eye || '#3468a8', { roughness: 0.12, emissive: L.eye || '#3468a8', emissiveIntensity: 0.32 });
+  const lashMat = makeMat('#1f181c', { roughness: 0.6 });
+  const highlightMat = makeMat('#ffffff', { roughness: 0.05, emissive: '#ffffff', emissiveIntensity: 0.9 });
+  const browMat = makeMat(L.hair || '#3a2a1e', { roughness: 0.65 });
+  const blushMat = makeMat('#f09a96', { roughness: 0.85, emissive: '#e07a74', emissiveIntensity: 0.12 });
+  for (const sx of [-1, 1]) {
+    const scl = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.026, 0.01), scleraMat);
+    scl.position.set(sx * 0.038, 0.002, 0.094);
+    const iris = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.024, 0.012), irisMat);
+    iris.position.set(sx * 0.037, 0.0, 0.097);
+    const catchlight = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.008, 0.014), highlightMat);
+    catchlight.position.set(sx * 0.033, 0.007, 0.098);
+    const lash = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.006, 0.013), lashMat);
+    lash.position.set(sx * 0.039, 0.016, 0.096);
+    lash.rotation.z = -sx * 0.07;
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.006, 0.01), browMat);
+    brow.position.set(sx * 0.038, 0.029, 0.096);
+    brow.rotation.z = -sx * 0.08;
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), blushMat);
+    cheek.scale.set(1.2, 0.6, 0.3);
+    cheek.position.set(sx * 0.052, -0.022, 0.088);
+    headGroup.add(scl, iris, catchlight, lash, brow, cheek);
   }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.0045, 0.008), makeMat('#c4746e', { roughness: 0.6 }));
+  mouth.position.set(0, -0.048, 0.086);
+  headGroup.add(mouth);
 
-  if (L.acc === 'helm' || isArmor) {
-    const helmMat = makeStylizedMat('#8c929a', { roughness: 0.32, metalness: 0.72 });
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), helmMat);
-    dome.position.y = 0.01;
+  // Hair / Knight Helmet / Royal Circlet / Cleric Veil
+  if (L.acc === 'helm' || (isArmor && !u.boss)) {
+    const helmMat = makeMat(pal?.armor || '#8a929e', { roughness: 0.26, metalness: 0.82 });
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.65), helmMat);
+    dome.scale.set(0.92, 1.05, 0.98);
+    dome.position.y = 0.025;
     dome.castShadow = true;
-    headGroup.add(dome);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 0.09), helmMat);
-    visor.position.set(0, 0.02, 0.08);
-    headGroup.add(visor);
-    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.2, 6), teamMat);
-    plume.position.set(0, 0.16, -0.03);
-    plume.rotation.x = -0.35;
-    headGroup.add(plume);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.042, 0.11), trimMat);
+    visor.position.set(0, 0.025, 0.068);
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.24, 6), capeMat);
+    crest.position.set(0, 0.18, -0.04);
+    crest.rotation.x = -0.45;
+    headGroup.add(dome, visor, crest);
   } else {
-    // Hair cap + bangs
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(0.126, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.64), hairMat);
-    crown.position.set(0, 0.015, -0.008);
-    crown.castShadow = true;
-    headGroup.add(crown);
+    // Sculpted layered hair crown + side locks + front bangs
+    const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.68), hairMat);
+    hairCrown.scale.set(0.94, 1.06, 1.0);
+    hairCrown.position.set(0, 0.028, -0.008);
+    hairCrown.castShadow = true;
+    headGroup.add(hairCrown);
+
+    // Side face-framing hair locks
+    for (const sx of [-1, 1]) {
+      const sideLock = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.22, 6), hairMat);
+      sideLock.rotation.x = Math.PI;
+      sideLock.position.set(sx * 0.092, -0.035, 0.032);
+      sideLock.rotation.z = sx * 0.12;
+      headGroup.add(sideLock);
+    }
+
+    // Layered front bangs
+    for (let i = -2; i <= 2; i++) {
+      const bang = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.095, 5), hairMat);
+      bang.rotation.x = Math.PI * 0.92;
+      bang.position.set(i * 0.032, 0.052, 0.094 - Math.abs(i) * 0.01);
+      bang.rotation.z = i * 0.08;
+      headGroup.add(bang);
+    }
 
     if (L.style === 1) {
-      // Long flowing back hair
-      const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.08), hairMat);
-      backHair.position.set(0, -0.08, -0.08);
+      // Flowing shoulder/mid-back hair curtain
+      const backHair = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.135, 0.38, 10, 1, false, Math.PI * 0.55, Math.PI * 0.9), hairMat);
+      backHair.position.set(0, -0.14, -0.02);
+      backHair.castShadow = true;
       headGroup.add(backHair);
     } else if (L.style === 2) {
-      // High ponytail
-      const pony = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 6), hairMat);
-      pony.position.set(0, 0.04, -0.15);
-      pony.rotation.x = -0.8;
+      // Dynamic high ponytail
+      const pony = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.34, 8), hairMat);
+      pony.position.set(0, 0.02, -0.17);
+      pony.rotation.x = -0.85;
       headGroup.add(pony);
     } else if (L.style === 3) {
-      // Spiky warrior hair
-      for (let i = 0; i < 4; i++) {
-        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.12, 5), hairMat);
-        sp.position.set((i - 1.5) * 0.055, 0.13, -0.02);
-        sp.rotation.z = (1.5 - i) * 0.22;
+      // Swept warrior spikes
+      for (let i = 0; i < 5; i++) {
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.15, 5), hairMat);
+        sp.position.set((i - 2) * 0.044, 0.14, -0.02);
+        sp.rotation.z = (2 - i) * 0.24;
+        sp.rotation.x = -0.25;
         headGroup.add(sp);
       }
     }
 
-    if (L.acc === 'circlet' || u.lord) {
-      const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.014, 6, 16), goldMat);
+    if (L.acc === 'circlet' || u.lord || (pal && pal.crown)) {
+      const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.114, 0.013, 6, 18), trimMat);
       circlet.rotation.x = Math.PI / 2;
-      circlet.position.y = 0.06;
-      headGroup.add(circlet);
+      circlet.position.set(0, 0.072, 0);
+      const jewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.02, 0), makeMat('#78d8ff', { emissive: '#48b8ff', emissiveIntensity: 1.1 }));
+      jewel.position.set(0, 0.075, 0.115);
+      headGroup.add(circlet, jewel);
     } else if (L.acc === 'band') {
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.128, 0.032, 12), makeStylizedMat('#b83428'));
-      band.position.y = 0.05;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.122, 0.032, 14), makeMat('#a83228'));
+      band.position.y = 0.068;
       headGroup.add(band);
     } else if (L.acc === 'hood') {
-      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 8), makeStylizedMat('#f4efe4', { roughness: 0.85 }));
-      hood.position.set(0, 0.01, -0.02);
-      headGroup.add(hood);
+      const veil = new THREE.Mesh(
+        new THREE.SphereGeometry(0.138, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.72),
+        makeMat('#f4efe4', { roughness: 0.78, doubleSide: true })
+      );
+      veil.position.set(0, 0.035, -0.024);
+      headGroup.add(veil);
     }
   }
 
-  if (u.boss) {
-    // Boss crown / dark crest
-    const bossCrown = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 12), goldMat);
+  if (u.boss || L.acc === 'crown') {
+    const bossCrown = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.018, 6, 14), trimMat);
     bossCrown.rotation.x = Math.PI / 2;
-    bossCrown.position.y = 0.11;
+    bossCrown.position.y = 0.12;
     headGroup.add(bossCrown);
   }
 
-  // Arms & Weapon
+  // === Articulated Slender Arms + Forearm Bracers + Right-Hand Weapon Socket ===
   const leftArm = new THREE.Group();
   const rightArm = new THREE.Group();
-  leftArm.position.set(-(chestW * 0.54), 0.22, 0);
-  rightArm.position.set(chestW * 0.54, 0.22, 0);
+  leftArm.position.set(-(chestW * 1.16), 0.47, 0);
+  rightArm.position.set(chestW * 1.16, 0.47, 0);
 
-  for (const arm of [leftArm, rightArm]) {
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.032, 0.2, 6), armorMat);
-    upper.position.y = -0.1;
+  const armR = isArmor ? 0.056 : 0.044;
+  for (const [idx, arm] of [leftArm, rightArm].entries()) {
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(armR, armR * 0.86, 0.29, 8), undersuitMat);
+    upper.position.y = -0.145;
     upper.castShadow = true;
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), skinMat);
-    hand.position.y = -0.21;
-    arm.add(upper, hand);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(armR * 0.94, 8, 6), trimMat);
+    elbow.position.y = -0.29;
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(armR * 0.88, armR * 0.72, 0.26, 8), armorMat);
+    forearm.position.y = -0.42;
+    forearm.castShadow = true;
+    const gauntlet = new THREE.Mesh(new THREE.SphereGeometry(armR * 0.82, 8, 6), bootMat);
+    gauntlet.position.y = -0.56;
+    arm.add(upper, elbow, forearm, gauntlet);
+
+    if (idx === 1) {
+      const rightHandAnchor = new THREE.Group();
+      rightHandAnchor.name = 'rightHandAnchor';
+      rightHandAnchor.position.set(0, -0.56, 0.04);
+      arm.add(rightHandAnchor);
+    }
   }
   torso.add(leftArm, rightArm);
 
-  // Shield on left arm for knights/armors
+  // Kite Shield on left arm for knights / armors / paladins
   if (isArmor || u.cls === 'cav' || u.cls === 'paladin' || u.cls === 'guardk') {
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.18), u.prom ? goldMat : teamMat);
-    shield.position.set(-0.05, -0.14, 0.06);
+    const shield = new THREE.Group();
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.46, 0.3), capeMat);
+    const border = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.5, 0.34), trimMat);
+    shield.add(border, plate);
+    shield.position.set(-0.075, -0.36, 0.08);
     shield.castShadow = true;
     leftArm.add(shield);
   }
 
-  const primaryW = WP[u.wps.find((id) => id !== 'heal') || u.wps[0]];
-  const weaponMesh = buildWeapon3D(primaryW ? primaryW.t : 'sword', !!u.prom, u.wps.includes('heal'));
-  weaponMesh.position.set(0, -0.21, 0.04);
-  weaponMesh.rotation.x = Math.PI * 0.36;
-  rightArm.add(weaponMesh);
+  // Attach initial equipped 3D weapon via WeaponAttachmentSystem
+  const eqId = getEquippedWeaponId(u);
+  const upLv = (u.wup && u.wup[eqId]) || 0;
+  const attachedWeapon = WeaponAttachmentSystem.attach(root, eqId, upLv, { scale: 1.0 });
 
-  // Store original materials for hit-flash / greyed-out done state
+  // Collect standard meshes for hit-flash / greyed-out done state
   const meshes = [];
   root.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshStandardMaterial) {
-      meshes.push({ mesh: o, origColor: o.material.color.clone(), origEmissive: o.material.emissive.clone() });
+      meshes.push({
+        mesh: o,
+        origColor: o.material.color.clone(),
+        origEmissive: o.material.emissive.clone(),
+      });
     }
   });
 
-  return {
+  const rig = {
     root,
     bodyRoot,
     torso,
@@ -482,9 +815,480 @@ function buildProceduralCharacter3D(u) {
     leftLeg,
     rightLeg,
     mountRig,
-    weaponType: primaryW ? primaryW.t : 'sword',
+    pelvisY,
+    targetH,
+    weaponId: eqId,
+    upgradeLevel: upLv,
+    weaponType: (WP[eqId] && WP[eqId].t) || 'sword',
+    attachedWeapon,
+    outfitId: outfitCfg.id,
     meshes,
+    glbRoot: null,
+    mixer: null,
+    glbActions: null,
+    curGlbAction: null,
+    setWeapon(weaponId, upgradeLv = 0) {
+      const targetRoot = this.glbRoot || this.root;
+      this.weaponId = weaponId;
+      this.upgradeLevel = upgradeLv;
+      this.weaponType = (WP[weaponId] && WP[weaponId].t) || 'sword';
+      this.attachedWeapon = WeaponAttachmentSystem.attach(targetRoot, weaponId, upgradeLv, { scale: 1.0 });
+    },
   };
+
+  return rig;
+}
+
+/* Shared animation driver for procedural 7.5-head rigs (Battlefield, Cutscene Stage, Roster 3D Showcase) */
+export function updateProceduralRigPose(rig, state, t, animT = 0, animDur = 0.5, phaseOffset = 0, grey = false) {
+  const phase = t * 2.8 + phaseOffset;
+  const hover = rig.mountRig ? rig.mountRig.hoverY + Math.sin(t * 4.2 + phaseOffset) * 0.06 : 0;
+
+  // Reset neutral heroic posture
+  rig.torso.rotation.set(0, 0, 0);
+  rig.torso.position.y = rig.pelvisY;
+  rig.headGroup.rotation.set(0, 0, 0);
+  rig.leftArm.rotation.set(0.06, 0, 0.14);
+  rig.rightArm.rotation.set(-0.24, 0, -0.14);
+  if (!rig.mountRig) {
+    rig.leftLeg.rotation.set(0, 0, 0);
+    rig.rightLeg.rotation.set(0, 0, 0);
+  }
+  rig.capePivot.rotation.x = 0.1 + Math.sin(t * 3.1 + phaseOffset) * 0.08;
+
+  if (rig.mountRig) {
+    for (const w of rig.mountRig.wings) {
+      const spd = state === 'move' || state === 'attack' ? 11 : 4.8;
+      w.pivot.rotation.z = w.side * (0.18 + Math.sin(t * spd + phaseOffset) * 0.42);
+    }
+    rig.mountRig.legs.forEach((lg, idx) => {
+      lg.rotation.x = state === 'move' ? Math.sin(t * 14 + idx * Math.PI * 0.5) * 0.52 : 0;
+    });
+  }
+
+  if (state === 'idle') {
+    const br = grey ? 0 : Math.sin(phase) * 0.022;
+    rig.torso.position.y += br;
+    rig.rightArm.rotation.x = -0.22 + br * 2.0;
+    rig.leftArm.rotation.x = 0.08 - br * 1.4;
+    rig.headGroup.rotation.y = Math.sin(phase * 0.45) * 0.06;
+  } else if (state === 'move') {
+    const stride = Math.sin(t * 14);
+    if (!rig.mountRig) {
+      rig.leftLeg.rotation.x = stride * 0.62;
+      rig.rightLeg.rotation.x = -stride * 0.62;
+    }
+    rig.leftArm.rotation.x = -stride * 0.46;
+    rig.rightArm.rotation.x = stride * 0.32 - 0.34;
+    rig.torso.rotation.x = 0.14;
+    rig.torso.position.y += Math.abs(Math.cos(t * 14)) * 0.045;
+    rig.capePivot.rotation.x = 0.52 + Math.sin(t * 11) * 0.14;
+  } else if (state === 'attack') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    if (rig.weaponType === 'bow') {
+      const draw = Math.sin(k * Math.PI);
+      rig.torso.rotation.y = -0.48 * draw;
+      rig.leftArm.rotation.x = -1.35 * draw;
+      rig.rightArm.rotation.x = -1.2 * draw;
+    } else if (rig.weaponType === 'lance') {
+      const thrust = k < 0.35 ? -k / 0.35 : Math.sin(((k - 0.35) / 0.65) * Math.PI);
+      rig.torso.rotation.x = 0.24 * Math.max(0, thrust);
+      rig.rightArm.rotation.x = -1.38 * thrust - 0.24;
+    } else {
+      const swing = k < 0.35 ? -k / 0.35 : 1 - ((k - 0.35) / 0.65) * 2.1;
+      rig.torso.rotation.y = swing * 0.56;
+      rig.torso.rotation.x = k > 0.35 ? 0.2 : -0.1;
+      rig.rightArm.rotation.x = k < 0.35 ? -2.1 * (k / 0.35) : -2.1 + ((k - 0.35) / 0.65) * 2.95;
+      rig.capePivot.rotation.x = 0.68;
+    }
+  } else if (state === 'flourish') {
+    // Stylish weapon draw / inspection flourish for 3D Dress-up Roster UI
+    const k = Math.min(1, animT / Math.max(0.2, animDur));
+    const arc = Math.sin(k * Math.PI);
+    rig.torso.rotation.y = Math.sin(k * Math.PI * 2) * 0.35;
+    rig.rightArm.rotation.x = -0.24 - arc * 1.45;
+    rig.rightArm.rotation.z = -0.14 - arc * 0.55;
+    rig.leftArm.rotation.x = -0.2 * arc;
+    rig.capePivot.rotation.x = 0.15 + arc * 0.48;
+  } else if (state === 'cast') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    const lift = Math.sin(k * Math.PI);
+    rig.torso.position.y += lift * 0.08;
+    rig.rightArm.rotation.x = -2.0 * lift;
+    rig.leftArm.rotation.x = -1.35 * lift;
+    rig.capePivot.rotation.x = 0.45 * lift;
+  } else if (state === 'hit') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    const recoil = Math.sin(k * Math.PI);
+    rig.torso.rotation.x = -0.4 * recoil;
+    rig.headGroup.rotation.x = -0.3 * recoil;
+    rig.leftArm.rotation.z = 0.55 * recoil;
+    rig.rightArm.rotation.z = -0.55 * recoil;
+  } else if (state === 'dodge') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    const lean = Math.sin(k * Math.PI);
+    rig.torso.rotation.z = 0.38 * lean;
+    rig.torso.rotation.y = 0.35 * lean;
+  } else if (state === 'die') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur || 0.5));
+    rig.root.rotation.x = -k * 1.45;
+  } else if (state === 'talk' || state === 'normal') {
+    const br = Math.sin(t * 2.5 + phaseOffset) * 0.02;
+    rig.torso.position.y += br;
+    rig.headGroup.rotation.x = Math.sin(t * 3.4 + phaseOffset) * 0.055;
+    rig.leftArm.rotation.x = -0.25 + Math.sin(t * 2.8 + phaseOffset) * 0.14;
+    rig.rightArm.rotation.x = -0.22 + Math.cos(t * 2.4 + phaseOffset) * 0.08;
+  } else if (state === 'angry') {
+    const pulse = Math.sin(t * 5.2 + phaseOffset);
+    rig.torso.rotation.x = 0.14;
+    rig.torso.rotation.y = 0.18;
+    rig.headGroup.rotation.x = -0.06;
+    rig.rightArm.rotation.x = -0.78 + pulse * 0.16;
+    rig.leftArm.rotation.x = -0.52 + pulse * 0.12;
+    rig.leftLeg.rotation.x = -0.18;
+    rig.rightLeg.rotation.x = 0.22;
+    rig.capePivot.rotation.x = 0.28 + Math.abs(pulse) * 0.14;
+  } else if (state === 'sad') {
+    rig.torso.rotation.x = 0.18;
+    rig.headGroup.rotation.x = 0.28;
+    rig.leftArm.rotation.z = 0.04;
+    rig.rightArm.rotation.z = -0.04;
+    rig.leftArm.rotation.x = 0.1;
+    rig.rightArm.rotation.x = 0.05;
+    rig.torso.position.y -= 0.03 + Math.sin(t * 1.6) * 0.015;
+  } else if (state === 'surprised') {
+    const j = Math.sin(Math.min(1, animT * 2.5) * Math.PI);
+    rig.torso.rotation.x = -0.18 - j * 0.12;
+    rig.headGroup.rotation.x = -0.12;
+    rig.leftArm.rotation.x = -0.65;
+    rig.leftArm.rotation.z = 0.36;
+    rig.rightArm.rotation.x = -0.58;
+    rig.rightArm.rotation.z = -0.32;
+  } else if (state === 'happy') {
+    const lift = Math.abs(Math.sin(t * 3.8 + phaseOffset));
+    rig.torso.position.y += 0.02 + lift * 0.025;
+    rig.headGroup.rotation.x = -0.08 + Math.sin(t * 4.2) * 0.06;
+    rig.leftArm.rotation.x = -0.45 - lift * 0.12;
+    rig.leftArm.rotation.z = 0.26;
+    rig.rightArm.rotation.x = -0.36;
+  } else if (state === 'hurt') {
+    rig.torso.position.y -= 0.14;
+    rig.torso.rotation.x = 0.34;
+    rig.headGroup.rotation.x = 0.22;
+    rig.leftArm.rotation.x = -0.95;
+    rig.leftArm.rotation.z = -0.48;
+    rig.rightArm.rotation.x = -0.32;
+    if (!rig.mountRig) {
+      rig.leftLeg.rotation.x = -0.32;
+      rig.rightLeg.rotation.x = 0.24;
+    }
+  }
+
+  if (rig.attachedWeapon) {
+    WeaponAttachmentSystem.updateAura(rig.attachedWeapon, t);
+  }
+
+  return hover;
+}
+
+/* Build an asymmetrical heraldic cloak / shoulder mantle / house-crest attachment for GLB skins */
+function attachGlbOutfitOverlay(model, outfitCfg) {
+  // Remove previous outfit overlay if any
+  const prev = model.getObjectByName('glbOutfitOverlay');
+  if (prev && prev.parent) prev.parent.remove(prev);
+
+  const pal = outfitCfg && outfitCfg.palette;
+  // External Meshy GLBs already feature sculpted armor/fur collars; apply custom heraldic cloak overlay only for explicit cosmetic skins
+  if (!pal || outfitCfg.id === 'trainee' || outfitCfg.id === 'promoted') return;
+
+  // Attach to Spine02 / upper torso bone so it moves with breathing & combat swings
+  let spine = null;
+  model.traverse((o) => {
+    if (!spine && o.isBone && /^(mixamorig:?)?(Spine02|Spine2|Spine01|Spine)$/i.test(o.name)) {
+      spine = o;
+    }
+  });
+  const anchor = spine || model;
+  model.updateMatrixWorld(true);
+  const aScale = new THREE.Vector3(1, 1, 1);
+  const mScale = new THREE.Vector3(1, 1, 1);
+  anchor.getWorldScale(aScale);
+  model.getWorldScale(mScale);
+  const rel = aScale.y > 0.0001 ? mScale.y / aScale.y : 1;
+
+  const grp = new THREE.Group();
+  grp.name = 'glbOutfitOverlay';
+  grp.scale.setScalar(rel);
+
+  const capeMat = makeMat(pal.cape || '#264982', { roughness: 0.62, metalness: 0.08, doubleSide: true });
+  const trimMat = makeMat(pal.trim || '#e6be58', {
+    roughness: 0.22,
+    metalness: 0.88,
+    emissive: pal.glowTrim || '#000000',
+    emissiveIntensity: pal.glowTrim ? 0.45 : 0,
+  });
+
+  // Asymmetrical flowing heraldic half-mantle draped from left shoulder across back
+  const cLen = (pal.capeScale || 1.25) * 0.88;
+  const capeGeo = new THREE.PlaneGeometry(0.56, cLen, 5, 8);
+  const cp = capeGeo.attributes.position;
+  for (let i = 0; i < cp.count; i++) {
+    const cy = cp.getY(i);
+    const cx = cp.getX(i);
+    const frac = (cLen * 0.5 - cy) / cLen;
+    // Asymmetrical diagonal cut at hem
+    const asymDrop = (cx > 0 ? 0.14 : -0.06) * frac;
+    cp.setX(i, cx * (0.65 + frac * 0.65) + frac * 0.08);
+    cp.setY(i, cy - asymDrop);
+    cp.setZ(i, -0.14 - Math.sin(frac * Math.PI) * 0.08 - frac * 0.12);
+  }
+  capeGeo.computeVertexNormals();
+  const capeMesh = new THREE.Mesh(capeGeo, capeMat);
+  capeMesh.position.set(0.02, 0.14 - cLen * 0.5, -0.04);
+  capeMesh.castShadow = true;
+  grp.add(capeMesh);
+
+  // Embossed house-crest brooch & asymmetrical ornate shoulder guard on left shoulder
+  const pauldron = new THREE.Mesh(
+    new THREE.SphereGeometry(0.115, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    trimMat
+  );
+  pauldron.scale.set(1.25, 0.82, 1.12);
+  pauldron.position.set(-0.23, 0.17, 0.0);
+  pauldron.rotation.z = 0.36;
+  pauldron.castShadow = true;
+  grp.add(pauldron);
+
+  const crestMedallion = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), trimMat);
+  crestMedallion.scale.set(1, 1.35, 0.4);
+  crestMedallion.position.set(-0.14, 0.14, 0.14);
+  grp.add(crestMedallion);
+
+  if (pal.furTrim) {
+    const furCollar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.19, 0.055, 8, 18),
+      makeMat(pal.furTrim, { roughness: 0.92, metalness: 0.0 })
+    );
+    furCollar.rotation.x = Math.PI / 2;
+    furCollar.position.set(0, 0.2, -0.01);
+    grp.add(furCollar);
+  }
+
+  grp.userData.capeMesh = capeMesh;
+  anchor.add(grp);
+}
+
+/* Capture Mixamo bone references & rest quaternions for live procedural skeletal animation on GLBs */
+function collectGlbBones(model) {
+  const find = (re) => {
+    let found = null;
+    model.traverse((o) => {
+      if (!found && o.isBone && re.test(o.name)) found = o;
+    });
+    return found;
+  };
+  const map = {
+    hips: find(/^(mixamorig:?)?Hips$/i),
+    spine: find(/^(mixamorig:?)?(Spine01|Spine1|Spine)$/i),
+    spine2: find(/^(mixamorig:?)?(Spine02|Spine2)$/i),
+    head: find(/^(mixamorig:?)?Head$/i),
+    leftArm: find(/^(mixamorig:?)?LeftArm$/i),
+    leftForeArm: find(/^(mixamorig:?)?LeftForeArm$/i),
+    rightArm: find(/^(mixamorig:?)?RightArm$/i),
+    rightForeArm: find(/^(mixamorig:?)?RightForeArm$/i),
+    leftUpLeg: find(/^(mixamorig:?)?LeftUpLeg$/i),
+    rightUpLeg: find(/^(mixamorig:?)?RightUpLeg$/i),
+  };
+  const rest = {};
+  for (const [k, bone] of Object.entries(map)) {
+    if (bone) rest[k] = bone.quaternion.clone();
+  }
+  return { map, rest };
+}
+
+const _tmpQ = new THREE.Quaternion();
+const _tmpE = new THREE.Euler();
+function applyBoneDelta(bones, key, rx, ry, rz) {
+  const b = bones.map[key];
+  const r = bones.rest[key];
+  if (!b || !r) return;
+  _tmpE.set(rx, ry, rz, 'XYZ');
+  _tmpQ.setFromEuler(_tmpE);
+  b.quaternion.copy(r).multiply(_tmpQ);
+}
+
+/* Animate Mixamo-rigged GLB bones naturally (idle heroic stance, walk/run, slash, flourish, emotions) */
+export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phaseOffset = 0, grey = false) {
+  const bones = rig.glbBones;
+  if (!bones) return;
+
+  // Reset all tracked bones to rest bind pose first
+  for (const [k, r] of Object.entries(bones.rest)) {
+    if (bones.map[k]) bones.map[k].quaternion.copy(r);
+  }
+
+  const phase = t * 2.6 + phaseOffset;
+  const br = grey ? 0 : Math.sin(phase) * 0.025;
+
+  // Natural heroic relaxed stance (slight elbow bend & gentle breathing so GLB never looks stiff A-pose)
+  applyBoneDelta(bones, 'spine', br * 0.8, 0, 0);
+  applyBoneDelta(bones, 'spine2', br * 0.6, Math.sin(phase * 0.5) * 0.03, 0);
+  applyBoneDelta(bones, 'head', -br * 0.5, Math.sin(phase * 0.45) * 0.06, 0);
+  applyBoneDelta(bones, 'leftArm', 0.08, 0, -0.22);
+  applyBoneDelta(bones, 'leftForeArm', 0.16, 0, 0);
+  applyBoneDelta(bones, 'rightArm', -0.14 + br * 0.8, 0, 0.22);
+  applyBoneDelta(bones, 'rightForeArm', -0.28, 0, 0);
+
+  if (state === 'move') {
+    const stride = Math.sin(t * 13);
+    applyBoneDelta(bones, 'spine', 0.12, 0, 0);
+    applyBoneDelta(bones, 'leftUpLeg', stride * 0.48, 0, 0);
+    applyBoneDelta(bones, 'rightUpLeg', -stride * 0.48, 0, 0);
+    applyBoneDelta(bones, 'leftArm', -stride * 0.36, 0, -0.22);
+    applyBoneDelta(bones, 'rightArm', stride * 0.28 - 0.18, 0, 0.22);
+  } else if (state === 'attack') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    const swing = k < 0.35 ? -k / 0.35 : 1 - ((k - 0.35) / 0.65) * 2.0;
+    applyBoneDelta(bones, 'spine', k > 0.35 ? 0.18 : -0.1, swing * 0.42, 0);
+    applyBoneDelta(bones, 'rightArm', k < 0.35 ? -1.45 * (k / 0.35) : -1.45 + ((k - 0.35) / 0.65) * 2.1, 0, 0.12);
+    applyBoneDelta(bones, 'rightForeArm', -0.35, 0, 0);
+  } else if (state === 'flourish') {
+    const k = Math.min(1, animT / Math.max(0.2, animDur));
+    const arc = Math.sin(k * Math.PI);
+    applyBoneDelta(bones, 'spine', -0.05 * arc, Math.sin(k * Math.PI * 2) * 0.26, 0);
+    applyBoneDelta(bones, 'rightArm', -0.18 - arc * 1.05, 0, 0.15 - arc * 0.32);
+    applyBoneDelta(bones, 'rightForeArm', -0.45 * arc, 0, 0);
+    applyBoneDelta(bones, 'leftArm', -0.15 * arc, 0, -0.26);
+  } else if (state === 'cast') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    const lift = Math.sin(k * Math.PI);
+    applyBoneDelta(bones, 'spine', -0.1 * lift, 0, 0);
+    applyBoneDelta(bones, 'rightArm', -1.25 * lift, 0, 0.1);
+    applyBoneDelta(bones, 'leftArm', -0.95 * lift, 0, -0.1);
+  } else if (state === 'hit') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur));
+    const recoil = Math.sin(k * Math.PI);
+    applyBoneDelta(bones, 'spine', -0.32 * recoil, 0, 0);
+    applyBoneDelta(bones, 'head', -0.25 * recoil, 0, 0);
+  } else if (state === 'talk' || state === 'normal') {
+    applyBoneDelta(bones, 'head', Math.sin(t * 3.2 + phaseOffset) * 0.05, Math.sin(t * 1.4) * 0.06, 0);
+    applyBoneDelta(bones, 'leftArm', -0.18 + Math.sin(t * 2.5) * 0.1, 0, -0.2);
+    applyBoneDelta(bones, 'leftForeArm', -0.35, 0, 0);
+  } else if (state === 'angry') {
+    const pulse = Math.sin(t * 4.8 + phaseOffset);
+    applyBoneDelta(bones, 'spine', 0.12, 0.14, 0);
+    applyBoneDelta(bones, 'rightArm', -0.62 + pulse * 0.12, 0, 0.18);
+    applyBoneDelta(bones, 'rightForeArm', -0.42, 0, 0);
+    applyBoneDelta(bones, 'leftArm', -0.4 + pulse * 0.1, 0, -0.16);
+  } else if (state === 'sad') {
+    applyBoneDelta(bones, 'spine', 0.14, 0, 0);
+    applyBoneDelta(bones, 'head', 0.24, 0, 0);
+  } else if (state === 'surprised') {
+    applyBoneDelta(bones, 'spine', -0.14, 0, 0);
+    applyBoneDelta(bones, 'head', -0.1, 0, 0);
+    applyBoneDelta(bones, 'leftArm', -0.42, 0, -0.12);
+    applyBoneDelta(bones, 'rightArm', -0.42, 0, 0.12);
+  } else if (state === 'happy') {
+    applyBoneDelta(bones, 'head', -0.06 + Math.sin(t * 4) * 0.05, 0, 0);
+    applyBoneDelta(bones, 'leftArm', -0.32, 0, -0.18);
+  } else if (state === 'hurt') {
+    applyBoneDelta(bones, 'spine', 0.26, 0, 0);
+    applyBoneDelta(bones, 'head', 0.18, 0, 0);
+    applyBoneDelta(bones, 'leftArm', -0.68, 0.35, -0.08);
+    applyBoneDelta(bones, 'leftForeArm', -0.55, 0, 0);
+  } else if (state === 'die') {
+    const k = Math.min(1, animT / Math.max(0.1, animDur || 0.5));
+    if (rig.glbRoot) rig.glbRoot.rotation.x = -k * 1.45;
+  }
+
+  // Gentle wind flutter on GLB cloak overlay if present
+  const ov = rig.glbRoot && rig.glbRoot.getObjectByName('glbOutfitOverlay');
+  if (ov && ov.userData.capeMesh) {
+    ov.userData.capeMesh.rotation.x = 0.08 + Math.sin(t * 3.0 + phaseOffset) * 0.07;
+  }
+
+  if (rig.attachedWeapon) {
+    WeaponAttachmentSystem.updateAura(rig.attachedWeapon, t);
+  }
+}
+
+/* Async GLB upgrade helper shared by Battlefield, Cutscene Stage, and Roster Showcase */
+export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
+  const cands = [canonIdOf(u), u.part, u.cls && artOf(u)].filter(Boolean);
+  const gltf = await probeAndLoadUnitGlb(cands);
+  if (!gltf) return false;
+  if (opts.isCancelled && opts.isCancelled()) return false;
+
+  // Use SkeletonUtils.clone so SkinnedMesh skeletons remain 100% independent across instances!
+  const model = SkeletonUtils.clone(gltf.scene);
+  const outfitCfg = getOutfitConfig(u, opts.outfit);
+  stylizeGlb(model, (TEAM[u.team] || TEAM.p).hex, outfitCfg);
+
+  // Normalize external GLB strictly to 1.75-1.95 realistic 7.5-head height
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const rawH = box.max.y - box.min.y || 1;
+  const scale = rig.targetH / rawH;
+  model.scale.setScalar(scale);
+  model.position.set(
+    -(box.min.x + box.max.x) * 0.5 * scale,
+    -box.min.y * scale,
+    -(box.min.z + box.max.z) * 0.5 * scale
+  );
+
+  // Collect Mixamo bone references & rest poses BEFORE swapping
+  rig.glbBones = collectGlbBones(model);
+
+  // Attach asymmetrical heraldic cloak / crest overlay for non-default outfits/skins
+  attachGlbOutfitOverlay(model, outfitCfg);
+
+  parentGroup.remove(rig.root);
+  parentGroup.add(model);
+  rig.glbRoot = model;
+
+  // Collect GLB meshes for hit-flash / greyed-out done shading
+  rig.meshes = [];
+  model.traverse((o) => {
+    if (o.isMesh && o.material && o.material.isMeshStandardMaterial) {
+      o.material = o.material.clone();
+      rig.meshes.push({
+        mesh: o,
+        origColor: o.material.color.clone(),
+        origEmissive: o.material.emissive.clone(),
+      });
+    }
+  });
+
+  // Re-attach 3D weapon onto GLB RightHand bone socket with fresh world scale!
+  rig.attachedWeapon = WeaponAttachmentSystem.attach(model, rig.weaponId, rig.upgradeLevel, { scale: 1.0 });
+
+  // Only use AnimationMixer if GLB actually contains named multi-clip animations;
+  // otherwise drive live Mixamo bone animation directly via updateGlbBonePose!
+  const hasRealClips =
+    gltf.animations &&
+    gltf.animations.length > 1 &&
+    gltf.animations.some((c) => /walk|run|attack|idle/i.test(c.name));
+  if (hasRealClips) {
+    const mixer = new THREE.AnimationMixer(model);
+    const mapClip = (keys) => {
+      const clip = gltf.animations.find((c) => keys.some((k) => c.name.toLowerCase().includes(k)));
+      return clip ? mixer.clipAction(clip) : null;
+    };
+    const actions = {};
+    actions.idle = mapClip(['idle', 'stand', 'breath']) || mixer.clipAction(gltf.animations[0]);
+    actions.move = mapClip(['run', 'walk', 'move']) || actions.idle;
+    actions.attack = mapClip(['attack', 'slash', 'swing', 'strike']) || actions.idle;
+    actions.cast = mapClip(['cast', 'magic', 'spell']) || actions.attack;
+    actions.hit = mapClip(['hit', 'hurt', 'damage']) || actions.idle;
+    actions.die = mapClip(['die', 'death', 'fall']) || actions.hit;
+    actions.talk = mapClip(['talk', 'speak', 'gesture']) || actions.idle;
+    actions.emote = mapClip(['emote', 'cheer', 'victory', 'flourish']) || actions.talk;
+    actions.idle.play();
+    rig.mixer = mixer;
+    rig.glbActions = actions;
+    rig.curGlbAction = actions.idle;
+  }
+  return true;
 }
 
 export class Character3DManager {
@@ -497,29 +1301,35 @@ export class Character3DManager {
 
   _createEntry(u) {
     const holder = new THREE.Group();
-    const rig = buildProceduralCharacter3D(u);
-    holder.add(rig.root);
+    const actorWrap = new THREE.Group();
+    // Scale 1.82m realistic character to ~1.22 tactical tile units (heroic, slender, zero chibi)
+    const tileScale = u.boss ? 0.72 : 0.67;
+    actorWrap.scale.setScalar(tileScale);
+    holder.add(actorWrap);
 
-    // Invisible raycast hitbox cylinder for effortless clicking
-    const hitGeo = new THREE.CylinderGeometry(0.38, 0.38, 1.15, 8);
+    const rig = buildRealisticHumanoid3D(u);
+    actorWrap.add(rig.root);
+
+    // Invisible raycast hitbox cylinder
+    const hitGeo = new THREE.CylinderGeometry(0.38, 0.38, 1.45, 8);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const hitbox = new THREE.Mesh(hitGeo, hitMat);
-    hitbox.position.y = 0.58;
+    hitbox.position.y = 0.72;
     hitbox.userData.uid = u.id;
     holder.add(hitbox);
     this.pickTargets.push(hitbox);
 
     // Ground aura ring & soft shadow blob
     const blob = new THREE.Mesh(
-      new THREE.CircleGeometry(0.34, 24),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false })
+      new THREE.CircleGeometry(0.36, 24),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.34, depthWrite: false })
     );
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.015;
     holder.add(blob);
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.35, 0.43, 32),
+      new THREE.RingGeometry(0.36, 0.44, 32),
       new THREE.MeshBasicMaterial({
         color: u.boss ? 0xe6be5a : TEAM[u.team].hex,
         transparent: true,
@@ -532,7 +1342,7 @@ export class Character3DManager {
     holder.add(ring);
 
     const promRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.45, 0.5, 32),
+      new THREE.RingGeometry(0.46, 0.51, 32),
       new THREE.MeshBasicMaterial({ color: 0xffd76e, transparent: true, opacity: 0.85, depthWrite: false })
     );
     promRing.rotation.x = -Math.PI / 2;
@@ -548,7 +1358,7 @@ export class Character3DManager {
     hpTex.colorSpace = THREE.SRGBColorSpace;
     const hpSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: hpTex, depthTest: false, transparent: true }));
     hpSprite.scale.set(0.76, 0.13, 1);
-    hpSprite.position.y = rig.mountRig ? 1.56 : 1.18;
+    hpSprite.position.y = (rig.mountRig ? 2.5 : 2.05) * tileScale;
     hpSprite.renderOrder = 12;
     holder.add(hpSprite);
 
@@ -557,6 +1367,8 @@ export class Character3DManager {
     const entry = {
       id: u.id,
       holder,
+      actorWrap,
+      tileScale,
       rig,
       hitbox,
       blob,
@@ -569,59 +1381,26 @@ export class Character3DManager {
       lastCls: u.cls,
       lastProm: !!u.prom,
       lastTeam: u.team,
-      facing: u.team === 'p' ? Math.PI : 0, // player starts facing north (-z -> PI), enemy faces south (+z -> 0)
+      lastOutfit: rig.outfitId,
+      lastWeaponId: rig.weaponId,
+      lastUpgradeLv: rig.upgradeLevel,
+      facing: u.team === 'p' ? Math.PI : 0,
       targetFacing: u.team === 'p' ? Math.PI : 0,
       lastWx: u.x + 0.5,
       lastWz: u.y + 0.5,
       anim: 'idle',
       animT: 0,
       animDur: 0,
-      mixer: null,
-      glbActions: null,
-      glbRoot: null,
     };
 
-    // Async probe for external Milestone 2 rigged GLB (assets/models/units/<unitId>.glb)
-    const cands = [canonIdOf(u), u.part, artOf(u)].filter(Boolean);
-    probeAndLoadUnitGlb(cands).then((gltf) => {
-      if (!gltf || !this.entries.has(u.id)) return;
-      const model = gltf.scene.clone(true);
-      stylizeGlb(model, TEAM[u.team].hex);
-      // Normalize height to ~0.95 tiles
-      const box = new THREE.Box3().setFromObject(model);
-      const h = box.max.y - box.min.y || 1;
-      const s = 0.95 / h;
-      model.scale.setScalar(s);
-      model.position.y = -box.min.y * s;
-      holder.remove(rig.root);
-      holder.add(model);
-      entry.glbRoot = model;
-
-      if (gltf.animations && gltf.animations.length) {
-        const mixer = new THREE.AnimationMixer(model);
-        const actions = {};
-        const mapClip = (keys) => {
-          const clip = gltf.animations.find((c) => keys.some((k) => c.name.toLowerCase().includes(k)));
-          return clip ? mixer.clipAction(clip) : null;
-        };
-        actions.idle = mapClip(['idle', 'stand', 'breath']) || mixer.clipAction(gltf.animations[0]);
-        actions.move = mapClip(['walk', 'run', 'move']) || actions.idle;
-        actions.attack = mapClip(['attack', 'slash', 'swing', 'strike']) || actions.idle;
-        actions.cast = mapClip(['cast', 'magic', 'spell']) || actions.attack;
-        actions.hit = mapClip(['hit', 'hurt', 'damage']) || actions.idle;
-        actions.die = mapClip(['die', 'death', 'fall']) || actions.hit;
-        actions.idle.play();
-        entry.mixer = mixer;
-        entry.glbActions = actions;
-        entry.curGlbAction = actions.idle;
-      }
+    tryUpgradeRigWithGlb(rig, u, actorWrap, {
+      isCancelled: () => !this.entries.has(u.id),
     });
 
     this.entries.set(u.id, entry);
     return entry;
   }
 
-  /* Trigger an explicit animation state on a unit (called by combat & movement systems) */
   playAnim(unitId, state, duration = 0.45) {
     const entry = this.entries.get(unitId);
     if (!entry) return;
@@ -629,12 +1408,13 @@ export class Character3DManager {
     entry.animT = 0;
     entry.animDur = duration;
 
-    if (entry.glbActions && entry.glbActions[state]) {
-      const next = entry.glbActions[state];
-      if (next !== entry.curGlbAction) {
+    const actions = entry.rig.glbActions;
+    if (actions && actions[state]) {
+      const next = actions[state];
+      if (next !== entry.rig.curGlbAction) {
         next.reset().fadeIn(0.12).play();
-        if (entry.curGlbAction) entry.curGlbAction.fadeOut(0.12);
-        entry.curGlbAction = next;
+        if (entry.rig.curGlbAction) entry.rig.curGlbAction.fadeOut(0.12);
+        entry.rig.curGlbAction = next;
       }
     }
   }
@@ -666,18 +1446,33 @@ export class Character3DManager {
       if (!(u.hp > 0 || u.fade)) continue;
       seen.add(u.id);
       let entry = this.entries.get(u.id);
-      if (entry && (entry.lastCls !== u.cls || entry.lastProm !== !!u.prom || entry.lastTeam !== u.team)) {
+      const curOutfit = getOutfitConfig(u).id;
+      if (
+        entry &&
+        (entry.lastCls !== u.cls ||
+          entry.lastProm !== !!u.prom ||
+          entry.lastTeam !== u.team ||
+          entry.lastOutfit !== curOutfit)
+      ) {
         this._removeEntry(u.id);
         entry = null;
       }
       if (!entry) entry = this._createEntry(u);
+
+      // Live weapon attachment swap & enchantment glow update
+      const eqW = getEquippedWeaponId(u);
+      const upLv = (u.wup && u.wup[eqW]) || 0;
+      if (entry.lastWeaponId !== eqW || entry.lastUpgradeLv !== upLv) {
+        entry.rig.setWeapon(eqW, upLv);
+        entry.lastWeaponId = eqW;
+        entry.lastUpgradeLv = upLv;
+      }
 
       const wx = (u.rx ?? u.x) + 0.5 + (u.ox || 0) / TS;
       const wz = (u.ry ?? u.y) + 0.5 + (u.oy || 0) / TS;
       const groundH = Math.max(0, H(wx, wz));
       const hopY = (u.hop || 0) / TS;
 
-      // Auto-face movement direction
       const dmx = wx - entry.lastWx;
       const dmz = wz - entry.lastWz;
       const moving = u.rx != null || Math.hypot(dmx, dmz) > 0.004;
@@ -687,7 +1482,6 @@ export class Character3DManager {
       entry.lastWx = wx;
       entry.lastWz = wz;
 
-      // Shortest-angle yaw lerp
       let diff = entry.targetFacing - entry.facing;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -695,7 +1489,6 @@ export class Character3DManager {
 
       entry.holder.position.set(wx, groundH, wz);
 
-      // Determine active animation state
       if (entry.anim !== 'idle' && entry.anim !== 'move') {
         entry.animT += dt;
         if (entry.animDur > 0 && entry.animT >= entry.animDur && entry.anim !== 'die') {
@@ -707,149 +1500,71 @@ export class Character3DManager {
       }
 
       const rig = entry.rig;
-      const phase = t * 3.2 + u.x * 1.3 + u.y * 0.9;
       const grey = u.done && u.team === 'p' && S.phase === 'player';
       const alpha = u.fade ?? 1;
 
-      if (entry.mixer) {
-        entry.mixer.update(dt);
-        if (entry.glbRoot) {
-          entry.glbRoot.rotation.y = entry.facing;
-          entry.glbRoot.position.y = hopY;
+      if (rig.mixer) {
+        rig.mixer.update(dt);
+        if (rig.glbRoot) {
+          rig.glbRoot.rotation.y = entry.facing;
+          rig.glbRoot.position.y = hopY / entry.tileScale;
         }
+        if (rig.attachedWeapon) WeaponAttachmentSystem.updateAura(rig.attachedWeapon, t);
+      } else if (rig.glbRoot) {
+        rig.glbRoot.rotation.y = entry.facing;
+        rig.glbRoot.position.y = hopY / entry.tileScale;
+        updateGlbBonePose(rig, entry.anim, t, entry.animT, entry.animDur, u.x * 1.3 + u.y * 0.9, grey);
       } else {
         rig.root.rotation.y = entry.facing;
-        const hover = rig.mountRig ? rig.mountRig.hoverY + Math.sin(t * 4.5 + phase) * 0.05 : 0;
-        rig.root.position.y = hopY + hover;
+        const hover = updateProceduralRigPose(rig, entry.anim, t, entry.animT, entry.animDur, u.x * 1.3 + u.y * 0.9, grey);
+        rig.root.position.y = hopY / entry.tileScale + hover;
+      }
 
-        // Reset joints
-        rig.torso.rotation.set(0, 0, 0);
-        rig.torso.position.y = rig.mountRig ? 0.04 : 0.28;
-        rig.leftArm.rotation.set(0, 0, 0.14);
-        rig.rightArm.rotation.set(-0.25, 0, -0.14);
-        rig.leftLeg.rotation.set(0, 0, 0);
-        rig.rightLeg.rotation.set(0, 0, 0);
-        rig.capePivot.rotation.x = 0.12 + Math.sin(t * 3.6 + phase) * 0.09;
-
-        if (rig.mountRig) {
-          // Wing beats for Pegasus / Wyvern
-          for (const w of rig.mountRig.wings) {
-            const spd = entry.anim === 'move' || entry.anim === 'attack' ? 12 : 5.5;
-            w.pivot.rotation.z = w.side * (0.2 + Math.sin(t * spd + phase) * 0.42);
-          }
-          rig.mountRig.legs.forEach((lg, idx) => {
-            lg.rotation.x = entry.anim === 'move' ? Math.sin(t * 16 + idx * Math.PI * 0.5) * 0.55 : 0;
-          });
+      // Hit-flash / greyed-out done shading
+      const hitFlash = entry.anim === 'hit' && entry.animT < 0.14;
+      for (const item of rig.meshes) {
+        const m = item.mesh.material;
+        if (hitFlash) {
+          m.emissive.setHex(0xffffff);
+          m.emissiveIntensity = 0.72;
+        } else if (grey) {
+          m.color.copy(item.origColor).multiplyScalar(0.55);
+          m.emissive.copy(item.origEmissive);
+          m.emissiveIntensity = 0;
+        } else {
+          m.color.copy(item.origColor);
+          m.emissive.copy(item.origEmissive);
+          m.emissiveIntensity = item.origEmissive.getHex() ? 0.35 : 0;
         }
-
-        // Procedural joint choreography by state
-        if (entry.anim === 'idle') {
-          const br = grey ? 0 : Math.sin(phase) * 0.025;
-          rig.torso.position.y += br;
-          rig.rightArm.rotation.x = -0.22 + br * 2.4;
-          rig.leftArm.rotation.x = -br * 1.8;
-        } else if (entry.anim === 'move') {
-          const stride = Math.sin(t * 15);
-          rig.leftLeg.rotation.x = stride * 0.65;
-          rig.rightLeg.rotation.x = -stride * 0.65;
-          rig.leftArm.rotation.x = -stride * 0.5;
-          rig.rightArm.rotation.x = stride * 0.35 - 0.3;
-          rig.torso.rotation.x = 0.14;
-          rig.torso.position.y += Math.abs(Math.cos(t * 15)) * 0.04;
-          rig.capePivot.rotation.x = 0.5 + Math.sin(t * 12) * 0.14;
-        } else if (entry.anim === 'attack') {
-          const k = Math.min(1, entry.animT / Math.max(0.1, entry.animDur));
-          if (rig.weaponType === 'bow') {
-            const draw = Math.sin(k * Math.PI);
-            rig.torso.rotation.y = -0.45 * draw;
-            rig.leftArm.rotation.x = -1.35 * draw;
-            rig.rightArm.rotation.x = -1.2 * draw;
-          } else if (rig.weaponType === 'lance') {
-            const thrust = k < 0.35 ? -k / 0.35 : Math.sin(((k - 0.35) / 0.65) * Math.PI);
-            rig.torso.rotation.x = 0.25 * Math.max(0, thrust);
-            rig.rightArm.rotation.x = -1.35 * thrust - 0.2;
-          } else {
-            // Sword / Axe sweeping slash
-            const swing = k < 0.35 ? -k / 0.35 : 1 - ((k - 0.35) / 0.65) * 2.1;
-            rig.torso.rotation.y = swing * 0.55;
-            rig.torso.rotation.x = k > 0.35 ? 0.22 : -0.12;
-            rig.rightArm.rotation.x = k < 0.35 ? -2.2 * (k / 0.35) : -2.2 + ((k - 0.35) / 0.65) * 3.1;
-            rig.capePivot.rotation.x = 0.65;
-          }
-        } else if (entry.anim === 'cast') {
-          const k = Math.min(1, entry.animT / Math.max(0.1, entry.animDur));
-          const lift = Math.sin(k * Math.PI);
-          rig.torso.position.y += lift * 0.09;
-          rig.rightArm.rotation.x = -2.1 * lift;
-          rig.leftArm.rotation.x = -1.4 * lift;
-          rig.capePivot.rotation.x = 0.45 * lift;
-        } else if (entry.anim === 'hit') {
-          const k = Math.min(1, entry.animT / Math.max(0.1, entry.animDur));
-          const recoil = Math.sin(k * Math.PI);
-          rig.torso.rotation.x = -0.45 * recoil;
-          rig.headGroup.rotation.x = -0.35 * recoil;
-          rig.leftArm.rotation.z = 0.6 * recoil;
-          rig.rightArm.rotation.z = -0.6 * recoil;
-        } else if (entry.anim === 'dodge') {
-          const k = Math.min(1, entry.animT / Math.max(0.1, entry.animDur));
-          const lean = Math.sin(k * Math.PI);
-          rig.torso.rotation.z = 0.42 * lean;
-          rig.torso.rotation.y = 0.35 * lean;
-        } else if (entry.anim === 'die') {
-          const k = Math.min(1, entry.animT / Math.max(0.1, entry.animDur || 0.5));
-          rig.root.rotation.x = -k * 1.45;
-          rig.root.position.y = Math.max(0, (1 - k) * 0.12);
-        }
-
-        // Apply hit flash or grey-out done tint
-        const fl = u.flash || 0;
-        for (const item of rig.meshes) {
-          const m = item.mesh.material;
-          if (fl > 0.05) {
-            m.emissive.setRGB(fl, fl * 0.35, fl * 0.25);
-            m.emissiveIntensity = 1.2;
-          } else if (grey) {
-            const gVal = item.origColor.r * 0.3 + item.origColor.g * 0.59 + item.origColor.b * 0.11;
-            m.color.setRGB(gVal * 0.68, gVal * 0.68, gVal * 0.72);
-            m.emissive.copy(item.origEmissive);
-            m.emissiveIntensity = 0;
-          } else {
-            m.color.copy(item.origColor);
-            m.emissive.copy(item.origEmissive);
-            m.emissiveIntensity = item.origEmissive.r + item.origEmissive.g + item.origEmissive.b > 0 ? 1.3 : 0;
-          }
-          m.transparent = alpha < 0.99;
+        if (alpha < 0.99) {
+          m.transparent = true;
           m.opacity = alpha;
+        } else if (m.transparent && m.opacity !== 1) {
+          m.transparent = false;
+          m.opacity = 1;
         }
       }
 
-      // Rings & HP bar updates
-      entry.blob.material.opacity = 0.32 * alpha;
-      entry.ring.material.opacity = (grey ? 0.45 : 0.92) * alpha;
-      entry.ring.material.color.set(u.boss ? 0xe6be5a : TEAM[u.team].hex);
-      entry.promRing.visible = !!u.prom;
-      entry.promRing.material.opacity = (0.65 + 0.3 * Math.sin(t * 3.5)) * alpha;
-      entry.hpSprite.visible = u.hp > 0 && !hideHpBars;
+      const pulseRing = 1 + (S.sel && S.sel.id === u.id ? 0.12 + Math.sin(t * 7) * 0.07 : 0);
+      entry.ring.scale.setScalar(pulseRing);
+      entry.ring.material.opacity = 0.92 * alpha;
+      entry.blob.material.opacity = 0.34 * alpha;
+      entry.promRing.visible = !!u.prom && alpha > 0.2;
 
-      if (entry.lastHp !== u.hp || entry.lastMaxHp !== u.mhp) {
+      entry.hpSprite.visible = !hideHpBars && u.hp > 0 && alpha > 0.3;
+      if (entry.hpSprite.visible && (entry.lastHp !== u.hp || entry.lastMaxHp !== u.mhp)) {
         entry.lastHp = u.hp;
         entry.lastMaxHp = u.mhp;
         const g = entry.hpCanvas.getContext('2d');
         g.clearRect(0, 0, 96, 16);
-        g.fillStyle = 'rgba(12, 16, 22, 0.82)';
-        g.beginPath();
-        g.roundRect(1, 1, 94, 14, 4);
-        g.fill();
-        g.strokeStyle = u.boss ? '#e6be5a' : 'rgba(255,255,255,0.45)';
+        g.fillStyle = 'rgba(10,12,18,0.84)';
+        g.fillRect(0, 2, 96, 12);
+        const pct = Math.max(0, Math.min(1, u.hp / u.mhp));
+        g.fillStyle = u.team === 'p' ? (pct < 0.3 ? '#ff7c52' : '#57d676') : '#e65548';
+        g.fillRect(2, 4, Math.round(92 * pct), 8);
+        g.strokeStyle = u.boss ? '#ffd978' : 'rgba(255,255,255,0.45)';
         g.lineWidth = 1.5;
-        g.stroke();
-        const ratio = Math.max(0, Math.min(1, u.hp / u.mhp));
-        g.fillStyle = u.team === 'p' ? '#63d471' : '#eb5e55';
-        if (ratio > 0) {
-          g.beginPath();
-          g.roundRect(3, 3, Math.max(3, 90 * ratio), 10, 2.5);
-          g.fill();
-        }
+        g.strokeRect(1, 3, 94, 10);
         entry.hpSprite.material.map.needsUpdate = true;
       }
     }
@@ -862,9 +1577,11 @@ export class Character3DManager {
   _removeEntry(id) {
     const entry = this.entries.get(id);
     if (!entry) return;
-    this.scene.remove(entry.holder);
     const idx = this.pickTargets.indexOf(entry.hitbox);
     if (idx >= 0) this.pickTargets.splice(idx, 1);
+    this.scene.remove(entry.holder);
+    entry.hpSprite.material.map.dispose();
+    entry.hpSprite.material.dispose();
     this.entries.delete(id);
   }
 

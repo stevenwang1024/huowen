@@ -2,6 +2,8 @@ import { PN, NPC } from '../../data/units.js';
 import { ctxState, esc, sleep } from '../engine/state.js';
 import { BGDEF, MUS } from '../audio/bgm.js';
 import { sfx } from '../audio/sfx.js';
+import { HAS3D } from '../render3d/renderer3d.js';
+import { Cutscene3DStage } from '../render3d/cutscene3d.js';
 import {
   IMG,
   VALID_EXPRS,
@@ -17,6 +19,21 @@ const $ = (id) => document.getElementById(id);
 let vnRes = null;
 let vnSkip = false;
 let vnAuto = false;
+let stage3d = null;
+let slotWho = { L: '', R: '' };
+
+function ensureStage3D() {
+  if (!HAS3D) return null;
+  if (!stage3d) {
+    const host = $('vnStage3d');
+    if (host) stage3d = new Cutscene3DStage(host);
+  }
+  return stage3d;
+}
+
+export function getCutsceneStage() {
+  return stage3d;
+}
 
 export function isVnActive() {
   return ctxState.vnOn;
@@ -57,7 +74,14 @@ function vnWait(ms) {
 }
 
 async function vnBg(k) {
+  const st = ensureStage3D();
   const b = $('vnBg');
+  if (st) {
+    st.setStage(k);
+    if (b) b.style.opacity = 0;
+    await sleep(200);
+    return;
+  }
   const im = IMG['bg_' + k] || IMG[k];
   b.style.opacity = 0;
   await sleep(320);
@@ -67,12 +91,11 @@ async function vnBg(k) {
 }
 
 function vnClear() {
-  for (const s of ['L', 'R']) {
-    const c = $('vn' + s);
-    c.dataset.who = '';
-    c.dataset.expr = '';
-    c.className = 'vch ' + s + ' off';
-  }
+  slotWho = { L: '', R: '' };
+  const st = ensureStage3D();
+  if (st) st.clearActors();
+  const inset = $('vnInsetWrap');
+  if (inset) inset.classList.remove('show');
 }
 
 async function vnCard([a, b]) {
@@ -119,42 +142,35 @@ async function vnShowCg(cgKey) {
   } else {
     cg.style.backgroundImage = `url(assets/img/cg_${cgKey}.webp)`;
   }
-  vnClear();
   cg.classList.add('show');
   await sleep(400);
 }
 
-/* Smooth portrait draw with distinct animations:
- * - New speaker entering slot: slide-in (`in`)
- * - Same speaker changing expression: in-place smooth crossfade + subtle emotion bounce/tremble (`expr-hop` / `expr-tremble`)
- */
-function renderVnPortrait(canvas, src, isSameSpeaker, expr) {
-  const g = canvas.getContext('2d');
-  if (isSameSpeaker) {
-    // Smooth quick crossfade overlay via temporary opacity transition
-    canvas.classList.remove('in', 'expr-hop', 'expr-tremble', 'expr-swap');
-    void canvas.offsetWidth;
-    g.clearRect(0, 0, 416, 512);
-    drawPortraitFit(g, src, 416, 512);
-    if (expr === 'angry' || expr === 'hurt') {
-      canvas.classList.add('expr-tremble');
-    } else if (expr === 'happy' || expr === 'surprised') {
-      canvas.classList.add('expr-hop');
-    } else {
-      canvas.classList.add('expr-swap');
-    }
+function renderInsetPortrait(src, who, expr, sameSpeaker) {
+  const wrap = $('vnInsetWrap');
+  const cv = $('vnInset');
+  if (!wrap || !cv) return;
+  if (!src || !who) {
+    wrap.classList.remove('show');
+    return;
+  }
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, cv.width, cv.height);
+  drawPortraitFit(g, src, cv.width, cv.height);
+  wrap.classList.add('show');
+  wrap.classList.remove('expr-hop', 'expr-tremble', 'expr-swap');
+  void wrap.offsetWidth;
+  if (sameSpeaker) {
+    if (expr === 'angry' || expr === 'hurt') wrap.classList.add('expr-tremble');
+    else if (expr === 'happy' || expr === 'surprised') wrap.classList.add('expr-hop');
+    else wrap.classList.add('expr-swap');
   } else {
-    g.clearRect(0, 0, 416, 512);
-    drawPortraitFit(g, src, 416, 512);
-    canvas.classList.remove('in', 'expr-hop', 'expr-tremble', 'expr-swap');
-    void canvas.offsetWidth;
-    canvas.classList.add('in');
+    wrap.classList.add('expr-swap');
   }
 }
 
 export async function story(lines) {
   if (!lines || !lines.length) return;
-  // Lazy-load any chapter expression portraits in the background / before showing
   await preloadChapterExpressions(lines);
 
   const v = $('vn');
@@ -164,12 +180,19 @@ export async function story(lines) {
   v.style.opacity = 0;
   void v.offsetWidth;
   v.style.opacity = 1;
-  $('vnBg').style.backgroundImage = 'none';
+
+  const st = ensureStage3D();
+  if (st) {
+    st.clearActors();
+    st.start();
+  }
+  if ($('vnBg')) $('vnBg').style.backgroundImage = 'none';
   const cg = $('vnCg');
   if (cg) cg.classList.remove('show');
   vnClear();
 
   let prev = null;
+  let lastSpeakerName = '';
   for (let idx = 0; idx < lines.length; idx++) {
     if (vnSkip) break;
     const ln = lines[idx];
@@ -185,6 +208,7 @@ export async function story(lines) {
         vnClear();
         if (cg) cg.classList.remove('show');
         prev = null;
+        lastSpeakerName = '';
         await vnBg(ln.bg);
         continue;
       }
@@ -212,7 +236,6 @@ export async function story(lines) {
     const rawExpr = ln[2] || 'normal';
     const expr = VALID_EXPRS.includes(rawExpr) ? rawExpr : 'normal';
 
-    // Ensure expression image probed if dynamically called outside chapter preload
     if (who) {
       await preloadExpressionPortrait(who, expr);
     }
@@ -221,25 +244,26 @@ export async function story(lines) {
     const box = $('vnBox');
     box.style.opacity = 1;
 
-    let slot = null;
-    if (src) {
-      const L = $('vnL').dataset.who;
-      const R = $('vnR').dataset.who;
-      slot = L === who ? 'L' : R === who ? 'R' : prev && L === prev ? 'R' : prev && R === prev ? 'L' : PN[who] ? 'L' : 'R';
-      const c = $('vn' + slot);
-      const isSameSpeaker = c.dataset.who === who;
-      const exprChanged = c.dataset.expr !== expr;
-      if (!isSameSpeaker || exprChanged) {
-        renderVnPortrait(c, src, isSameSpeaker, expr);
-        c.dataset.who = who;
-        c.dataset.expr = expr;
-      }
-    }
-
-    for (const s of ['L', 'R']) {
-      const c = $('vn' + s);
-      c.classList.toggle('off', !c.dataset.who);
-      c.classList.toggle('dim', !!c.dataset.who && s !== slot);
+    if (who) {
+      const slot =
+        slotWho.L === who
+          ? 'L'
+          : slotWho.R === who
+            ? 'R'
+            : prev && slotWho.L === prev
+              ? 'R'
+              : prev && slotWho.R === prev
+                ? 'L'
+                : PN[who]
+                  ? 'L'
+                  : 'R';
+      slotWho[slot] = who;
+      if (st) st.setSpeaker(slot, who, expr, false);
+      renderInsetPortrait(src, who, expr, lastSpeakerName === who);
+      lastSpeakerName = who;
+    } else {
+      if (st) st.setSpeaker(null, '', 'normal', true);
+      renderInsetPortrait(null, '', 'normal', false);
     }
 
     box.classList.toggle('nar', !who);
@@ -270,7 +294,7 @@ export async function story(lines) {
         }
         if (done) return;
         el.textContent = text.slice(0, ++i);
-        if (i < text.length) setTimeout(tick, 24);
+        if (i < text.length) setTimeout(tick, 22);
         else {
           done = true;
           vnRes = res;
@@ -291,7 +315,8 @@ export async function story(lines) {
   }
 
   v.style.opacity = 0;
-  await sleep(420);
+  await sleep(360);
+  if (st) st.stop();
   v.style.display = 'none';
   ctxState.vnOn = false;
   vnRes = null;

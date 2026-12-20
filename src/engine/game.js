@@ -32,6 +32,7 @@ import {
   getCamp,
   saveCamp,
   saveParty,
+  saveGlobalUnits,
   buildRoster,
   cn,
   addW,
@@ -40,6 +41,8 @@ import {
   mkEnemy,
   markFallen,
   markRecruited,
+  unlockSkin,
+  cu,
   registerClearArt,
 } from './camp.js';
 import { snap, rewind as doRewind } from './snapshots.js';
@@ -1308,37 +1311,69 @@ export async function gameOver(win) {
   MUS.play(win ? 'win' : 'lose');
   if (win) {
     await say(
-      CH.outro.filter((l) => {
+      (CH.outro || []).filter((l) => {
         const u = S.units.find((v) => v.name === l[0]);
         return u && u.hp > 0;
       })
     );
-    saveProg(CHI + 1);
-    if (CHI + 1 < CHS.length) saveParty(CHI + 1);
+    saveGlobalUnits(S.units);
     const alive7 = S.units.filter((u) => u.team === 'p' && u.hp > 0).length;
-    const got = 200 + (S.gain || 0) + alive7 * 20;
-    const bk = Object.keys(SKILLS)[Math.floor(Math.random() * 10)];
-    CAMP.pts += got;
-    CAMP.books[bk] = (CAMP.books[bk] || 0) + 1;
-    saveCamp();
-    S.reward = `获得军功 ${got} · 技能书「${SKILLS[bk].n}」（${SKILLS[bk].d}，可在出击准备中学习）`;
+    if (CH.isSide || CH.isSkirmish) {
+      const cr = CH.clearReward || {};
+      const gotPts = (cr.pts || 220) + (S.gain || 0) + alive7 * 15;
+      CAMP.pts += gotPts;
+      if (cr.ore) CAMP.ore = (CAMP.ore || 0) + cr.ore;
+      if (cr.seals) CAMP.seals = (CAMP.seals || 0) + cr.seals;
+      if (cr.skin) unlockSkin(cr.skin);
+      if (cr.weapon && WP[cr.weapon]) {
+        if (cr.weaponTo) {
+          const rec = cu(cr.weaponTo);
+          if (!rec.extraWps.includes(cr.weapon)) rec.extraWps.push(cr.weapon);
+        } else {
+          if (!CAMP.inventory) CAMP.inventory = [];
+          CAMP.inventory.push(cr.weapon);
+        }
+      }
+      if (CH.isSide && CH.sideId && !CAMP.clearedSide.includes(CH.sideId)) {
+        CAMP.clearedSide.push(CH.sideId);
+      }
+      if (CH.isSkirmish) {
+        CAMP.skirmishSeed = (CAMP.skirmishSeed || 1) + 1;
+      }
+      saveCamp();
+      S.reward = `获得军功 ${gotPts}${cr.ore ? ` · 强化矿石 ×${cr.ore}` : ''}${cr.seals ? ` · 转职印章 ×${cr.seals}` : ''}${
+        cr.weapon && WP[cr.weapon] ? ` · 武器「${WP[cr.weapon].n}」` : ''
+      }${cr.skin ? ' · 解锁专属皮肤！' : ''}`;
+    } else {
+      saveProg(CHI + 1);
+      if (CHI + 1 < CHS.length) saveParty(CHI + 1);
+      const got = 200 + (S.gain || 0) + alive7 * 20;
+      const bk = Object.keys(SKILLS)[Math.floor(Math.random() * 10)];
+      CAMP.pts += got;
+      CAMP.ore = (CAMP.ore || 0) + 2;
+      CAMP.books[bk] = (CAMP.books[bk] || 0) + 1;
+      if (CHI === CHS.length - 1) unlockSkin('frostcrow_royal');
+      saveCamp();
+      S.reward = `获得军功 ${got} · 强化矿石 ×2 · 技能书「${SKILLS[bk].n}」（${SKILLS[bk].d}）`;
+    }
   }
   await banner(win ? '胜 利' : '败 北', win ? 'g' : 'e');
-  if (win) await story(STORY[CH.id] && STORY[CH.id].post);
+  if (win && STORY[CH.id] && STORY[CH.id].post) await story(STORY[CH.id].post);
   if (win) MUS.play('calm');
   $('eh').textContent = win ? '胜利' : '败北';
   const n = S.units.filter((u) => u.team === 'p' && u.hp > 0).length;
   const totP = S.units.filter((u) => u.team === 'p').length;
   const modeLabel = (GAME_MODES[ctxState.MODE] && GAME_MODES[ctxState.MODE].n) || '经典模式';
-  const last = CHI === CHS.length - 1;
+  const last = !CH.isSide && !CH.isSkirmish && CHI === CHS.length - 1;
   $('ep').textContent = win
     ? `${CH.n}「${CH.t}」完成 · ${ctxState.DF.n} / ${modeLabel} · 用时 ${S.turn} 回合 · 存活 ${n} / ${totP} 名队员` +
-      (last ? ' · 全部章节通关！' : '') +
+      (last ? ' · 全部主线章节通关！' : '') +
       '\n' +
       (S.reward || '')
     : '塞蕾娜倒下了……霜鸦骑团被迫撤退。再试一次吧（可以在标题画面调整难度或模式）。';
-  $('bNext').style.display = win && !last ? '' : 'none';
-  $('bRe').textContent = win ? '重玩本章' : '重新开始';
+  $('bNext').style.display = win ? '' : 'none';
+  $('bNext').textContent = '前往瓦尔德兰大地图 ▶';
+  $('bRe').textContent = win ? '重玩本战' : '重新开始';
   $('end').style.display = 'grid';
 }
 

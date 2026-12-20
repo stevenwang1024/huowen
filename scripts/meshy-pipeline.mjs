@@ -1,29 +1,26 @@
 #!/usr/bin/env node
 /**
- * Meshy Pro OpenAPI v2 Automated Image-to-3D + Mixamo Rigging Pipeline
+ * Meshy Pro OpenAPI Automated Image-to-3D + Mixamo Rigging Pipeline
  * For 《残冬之剑》 (Sword of Lingering Winter)
  *
- * Workflow per unit in data/meshy_roster.json:
- *   1. Convert local reference portrait/concept image to base64 Data URI
- *   2. POST /openapi/v2/image-to-3d (pose_mode: "a-pose", should_remesh: true, target_polycount, target_formats: ["glb"])
- *   3. Poll GET /openapi/v2/image-to-3d/:id until SUCCEEDED
- *   4. POST /openapi/v2/rigging (skeleton_template: "mixamo", height_meters)
- *   5. Poll GET /openapi/v2/rigging/:id until SUCCEEDED
- *   6. Download final rigged .glb to public/assets/models/units/<unitId>.glb
- *   7. Persist progress to data/meshy_manifest.json for automatic checkpoint resume
- *
  * Security:
- *   - Reads API key exclusively from process.env.MESHY_API_KEY
- *   - Never hardcodes, logs, or prints any secret token
+ *   - Loads MESHY_API_KEY automatically from ~/.env.meshy, ./.env.local, ./.env, or process.env.MESHY_API_KEY
+ *   - NEVER prints, logs, or commits any API key or token
+ *
+ * Endpoint Resilience:
+ *   - Uses Meshy OpenAPI v1 (/openapi/v1/image-to-3d + /openapi/v1/rigging) which supports
+ *     pose_mode ("a-pose"), should_remesh, target_polycount, enable_pbr, and Mixamo auto-rigging
+ *     returning rigged_character_glb_url directly, with automatic v2 task-endpoint handling if needed.
  *
  * Usage:
  *   node scripts/meshy-pipeline.mjs --dry-run
- *   node scripts/meshy-pipeline.mjs --dry-run --unit serena
- *   MESHY_API_KEY=... node scripts/meshy-pipeline.mjs --unit serena
- *   MESHY_API_KEY=... node scripts/meshy-pipeline.mjs --all [--force]
+ *   node scripts/meshy-pipeline.mjs --unit serena
+ *   node scripts/meshy-pipeline.mjs --unit grunwald
+ *   node scripts/meshy-pipeline.mjs --all [--force]
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const API_BASE = 'https://api.meshy.ai';
@@ -31,6 +28,32 @@ const ROSTER_PATH = path.resolve(process.cwd(), 'data/meshy_roster.json');
 const MANIFEST_PATH = path.resolve(process.cwd(), 'data/meshy_manifest.json');
 const POLL_INTERVAL_MS = 5000;
 const MAX_POLL_ATTEMPTS = 180; // up to 15 minutes per stage
+
+/* Load MESHY_API_KEY securely from ~/.env.meshy, .env.local, .env, or process.env */
+function resolveApiKey() {
+  const envFiles = [
+    path.join(os.homedir(), '.env.meshy'),
+    path.resolve(process.cwd(), '.env.local'),
+    path.resolve(process.cwd(), '.env'),
+  ];
+  for (const file of envFiles) {
+    if (!fs.existsSync(file)) continue;
+    const raw = fs.readFileSync(file, 'utf8');
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const m = trimmed.match(/^(?:export\s+)?MESHY_API_KEY\s*=\s*(.+)$/);
+      if (m) {
+        const val = m[1].trim().replace(/^['"]|['"]$/g, '');
+        if (val) return { key: val, source: path.basename(file) };
+      }
+    }
+  }
+  if (process.env.MESHY_API_KEY) {
+    return { key: process.env.MESHY_API_KEY.trim(), source: 'process.env' };
+  }
+  return { key: null, source: null };
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -41,6 +64,7 @@ function parseArgs(argv) {
     roster: ROSTER_PATH,
     manifest: MANIFEST_PATH,
     skipRig: false,
+    apiVer: 'v1', // 'v1' | 'v2'
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -48,6 +72,7 @@ function parseArgs(argv) {
     else if (a === '--all') opts.all = true;
     else if (a === '--force') opts.force = true;
     else if (a === '--skip-rig') opts.skipRig = true;
+    else if (a === '--v2') opts.apiVer = 'v2';
     else if (a === '--unit' || a === '-u') opts.unit = argv[++i];
     else if (a === '--roster') opts.roster = path.resolve(argv[++i]);
     else if (a === '--manifest') opts.manifest = path.resolve(argv[++i]);
@@ -73,6 +98,10 @@ function mimeFromExt(filePath) {
   return 'application/octet-stream';
 }
 
+function getUnitRefImage(unit) {
+  return unit.referenceImage || unit.refImage;
+}
+
 function fileToDataUri(relOrAbsPath) {
   const full = path.resolve(process.cwd(), relOrAbsPath);
   if (!fs.existsSync(full)) {
@@ -91,11 +120,11 @@ function fileToDataUri(relOrAbsPath) {
 function buildImageTo3DPayload(unit, defaults, imageUrl) {
   return {
     image_url: imageUrl,
-    ai_model: 'meshy-5',
+    ai_model: defaults.ai_model || 'meshy-6-lite',
     topology: 'triangle',
     pose_mode: defaults.pose_mode || 'a-pose',
     should_remesh: defaults.should_remesh !== false,
-    target_polycount: unit.polycount || defaults.target_polycount || 10000,
+    target_polycount: unit.polycount || defaults.target_polycount || 12000,
     target_formats: defaults.target_formats || ['glb'],
     should_texture: true,
     enable_pbr: defaults.enable_pbr !== false,
@@ -106,8 +135,7 @@ function buildImageTo3DPayload(unit, defaults, imageUrl) {
 function buildRiggingPayload(unit, defaults, inputTaskId) {
   return {
     input_task_id: inputTaskId,
-    skeleton_template: unit.skeletonTemplate || defaults.skeleton_template || 'mixamo',
-    height_meters: unit.heightMeters || 1.75,
+    height_meters: unit.heightMeters || 1.8,
   };
 }
 
@@ -130,30 +158,65 @@ async function meshyRequest(endpoint, { method = 'GET', body = null, apiKey }) {
     json = { raw: text };
   }
   if (!res.ok) {
-    throw new Error(`Meshy API ${method} ${endpoint} failed (${res.status}): ${json?.message || text.slice(0, 200)}`);
+    throw new Error(`Meshy API ${method} ${endpoint} failed (${res.status}): ${json?.message || text.slice(0, 240)}`);
   }
   return json;
 }
 
-async function pollTask(endpointPrefix, taskId, label, apiKey) {
+async function createTaskWithFallback(v1Path, v2Path, payload, apiKey, preferV2 = false) {
+  const order = preferV2 ? [v2Path, v1Path] : [v1Path, v2Path];
+  let lastErr = null;
+  for (const ep of order) {
+    try {
+      const resp = await meshyRequest(ep, { method: 'POST', body: payload, apiKey });
+      const taskId = resp.result || resp.id || resp.task_id;
+      if (!taskId) throw new Error(`Missing task ID in response from ${ep}`);
+      const isV2 = ep.includes('/v2/');
+      return { taskId, endpoint: ep, pollUrl: isV2 ? `/openapi/v2/tasks/${taskId}` : `${ep}/${taskId}`, isV2 };
+    } catch (err) {
+      lastErr = err;
+      // Retry without unsupported optional fields if 400/422, or fall back to alternate version
+      if (String(err.message).includes('(404)') || String(err.message).includes('(400)') || String(err.message).includes('(422)')) {
+        console.log(`  [fallback] ${ep} rejected (${err.message.slice(0, 120)}), trying next endpoint...`);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+async function pollTask(pollUrl, label, apiKey) {
   for (let attempt = 1; attempt <= MAX_POLL_ATTEMPTS; attempt++) {
-    const data = await meshyRequest(`${endpointPrefix}/${taskId}`, { apiKey });
+    const data = await meshyRequest(pollUrl, { apiKey });
     const status = data.status || 'UNKNOWN';
     const prog = data.progress != null ? `${data.progress}%` : '';
     process.stdout.write(`  [${label}] status=${status} ${prog}\n`);
     if (status === 'SUCCEEDED') return data;
     if (status === 'FAILED' || status === 'EXPIRED' || status === 'CANCELED') {
-      throw new Error(`Meshy task ${taskId} (${label}) ended with status=${status}: ${data.task_error?.message || ''}`);
+      throw new Error(`Meshy task (${label}) ended with status=${status}: ${data.task_error?.message || JSON.stringify(data.task_error || '')}`);
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
-  throw new Error(`Meshy task ${taskId} (${label}) timed out after ${MAX_POLL_ATTEMPTS} polls`);
+  throw new Error(`Meshy task (${label}) timed out after ${MAX_POLL_ATTEMPTS} polls`);
+}
+
+function extractGlbUrl(data) {
+  return (
+    data?.result?.rigged_character_glb_url ||
+    data?.result?.glb_url ||
+    data?.output?.model_url ||
+    data?.output?.rigged_character_glb_url ||
+    data?.output?.model_urls?.glb ||
+    data?.model_urls?.glb ||
+    null
+  );
 }
 
 async function downloadFile(url, outPath) {
   const res = await fetch(url);
   if (!res.ok) {
-    throw new Error(`Failed to download ${url} (${res.status})`);
+    throw new Error(`Failed to download asset (${res.status})`);
   }
   const arr = new Uint8Array(await res.arrayBuffer());
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
@@ -171,7 +234,8 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
     return { status: 'skipped' };
   }
 
-  const refInfo = fileToDataUri(unit.refImage);
+  const refPath = getUnitRefImage(unit);
+  const refInfo = fileToDataUri(refPath);
   const img23dPayload = buildImageTo3DPayload(
     unit,
     defaults,
@@ -191,58 +255,69 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
     };
   }
 
-  console.log(`\n[START] ${unit.unitId} (${unit.name}) — height=${unit.heightMeters}m, poly=${img23dPayload.target_polycount}`);
+  console.log(`\n[START] ${unit.unitId} (${unit.name}) — height=${unit.heightMeters}m, poly=${img23dPayload.target_polycount}, ref=${refPath}`);
 
   // Stage 1: Image-to-3D (resume if task already created)
   let meshTaskId = rec.imageTo3dTaskId;
-  let meshResult = null;
+  let meshPollUrl = rec.imageTo3dPollUrl;
   if (!meshTaskId || opts.force) {
-    const created = await meshyRequest('/openapi/v2/image-to-3d', {
-      method: 'POST',
-      body: img23dPayload,
+    const created = await createTaskWithFallback(
+      '/openapi/v1/image-to-3d',
+      '/openapi/v2/image-to-3d',
+      img23dPayload,
       apiKey,
-    });
-    meshTaskId = created.result;
+      opts.apiVer === 'v2'
+    );
+    meshTaskId = created.taskId;
+    meshPollUrl = created.pollUrl;
     rec.imageTo3dTaskId = meshTaskId;
+    rec.imageTo3dPollUrl = meshPollUrl;
     rec.status = 'meshing';
     rec.updatedAt = new Date().toISOString();
     manifest.units[unit.unitId] = rec;
     saveJson(opts.manifest, manifest);
-    console.log(`  [image-to-3d] created task ${meshTaskId}`);
+    console.log(`  [image-to-3d] created task ${meshTaskId} via ${created.endpoint}`);
   } else {
+    meshPollUrl = meshPollUrl || `/openapi/v1/image-to-3d/${meshTaskId}`;
     console.log(`  [image-to-3d] resuming task ${meshTaskId}`);
   }
 
-  meshResult = await pollTask('/openapi/v2/image-to-3d', meshTaskId, 'image-to-3d', apiKey);
-  let finalGlbUrl = meshResult.model_urls?.glb;
+  const meshResult = await pollTask(meshPollUrl, `${unit.unitId}:image-to-3d`, apiKey);
+  let finalGlbUrl = extractGlbUrl(meshResult);
 
   // Stage 2: Mixamo Auto-Rigging
   if (!opts.skipRig) {
     let rigTaskId = rec.riggingTaskId;
+    let rigPollUrl = rec.riggingPollUrl;
     if (!rigTaskId || opts.force) {
       const rigPayload = buildRiggingPayload(unit, defaults, meshTaskId);
-      const createdRig = await meshyRequest('/openapi/v2/rigging', {
-        method: 'POST',
-        body: rigPayload,
+      const createdRig = await createTaskWithFallback(
+        '/openapi/v1/rigging',
+        '/openapi/v2/rigging',
+        rigPayload,
         apiKey,
-      });
-      rigTaskId = createdRig.result;
+        opts.apiVer === 'v2'
+      );
+      rigTaskId = createdRig.taskId;
+      rigPollUrl = createdRig.pollUrl;
       rec.riggingTaskId = rigTaskId;
+      rec.riggingPollUrl = rigPollUrl;
       rec.status = 'rigging';
       rec.updatedAt = new Date().toISOString();
       manifest.units[unit.unitId] = rec;
       saveJson(opts.manifest, manifest);
-      console.log(`  [rigging] created task ${rigTaskId}`);
+      console.log(`  [rigging] created task ${rigTaskId} via ${createdRig.endpoint}`);
     } else {
+      rigPollUrl = rigPollUrl || `/openapi/v1/rigging/${rigTaskId}`;
       console.log(`  [rigging] resuming task ${rigTaskId}`);
     }
 
-    const rigResult = await pollTask('/openapi/v2/rigging', rigTaskId, 'rigging', apiKey);
-    finalGlbUrl =
-      rigResult.result?.rigged_character_glb_url ||
-      rigResult.result?.glb_url ||
-      rigResult.model_urls?.glb ||
-      finalGlbUrl;
+    const rigResult = await pollTask(rigPollUrl, `${unit.unitId}:rigging`, apiKey);
+    const rigGlb = extractGlbUrl(rigResult);
+    if (rigGlb) finalGlbUrl = rigGlb;
+    // Also persist optional basic animation GLB urls if provided
+    const anims = rigResult?.result?.basic_animations || rigResult?.output?.animations || null;
+    if (anims) rec.basicAnimations = Object.keys(anims);
   }
 
   if (!finalGlbUrl) {
@@ -279,9 +354,10 @@ function validateRoster(roster) {
     if (typeof u.polycount !== 'number' || u.polycount < 1000 || u.polycount > 50000) {
       errors.push(`${u.unitId}: invalid polycount (${u.polycount})`);
     }
-    if (!u.refImage) errors.push(`${u.unitId}: missing refImage`);
-    else if (!fs.existsSync(path.resolve(process.cwd(), u.refImage))) {
-      errors.push(`${u.unitId}: refImage file missing (${u.refImage})`);
+    const refPath = getUnitRefImage(u);
+    if (!refPath) errors.push(`${u.unitId}: missing referenceImage/refImage`);
+    else if (!fs.existsSync(path.resolve(process.cwd(), refPath))) {
+      errors.push(`${u.unitId}: refImage file missing (${refPath})`);
     }
     if (!u.aPosePrompt || u.aPosePrompt.length < 30) {
       errors.push(`${u.unitId}: aPosePrompt too short`);
@@ -298,62 +374,69 @@ async function main() {
     process.exit(1);
   }
 
-  const validationErrors = validateRoster(roster);
-  if (validationErrors.length) {
+  const errors = validateRoster(roster);
+  if (errors.length) {
     console.error('Roster validation failed:');
-    validationErrors.forEach((e) => console.error('  -', e));
+    errors.forEach((e) => console.error(`  - ${e}`));
     process.exit(1);
   }
 
-  let targets = roster.units;
+  let selected = roster.units;
   if (opts.unit) {
-    targets = roster.units.filter((u) => u.unitId === opts.unit);
-    if (!targets.length) {
+    selected = roster.units.filter((u) => u.unitId === opts.unit);
+    if (!selected.length) {
       console.error(`Unit "${opts.unit}" not found in roster.`);
       process.exit(1);
     }
   } else if (!opts.all && !opts.dryRun) {
-    console.error('Specify --dry-run, --unit <id>, or --all');
-    process.exit(1);
+    console.log('Specify --dry-run, --unit <unitId>, or --all.');
+    process.exit(0);
   }
 
-  const apiKey = process.env.MESHY_API_KEY || '';
+  const { key: apiKey, source: keySource } = resolveApiKey();
   if (!opts.dryRun && !apiKey) {
-    console.error('MESHY_API_KEY environment variable is required for live API calls (use --dry-run to validate offline).');
+    console.error('Error: MESHY_API_KEY not found in ~/.env.meshy, .env.local, .env, or process.env.');
     process.exit(1);
+  }
+  if (!opts.dryRun) {
+    console.log(`Loaded MESHY_API_KEY securely from ${keySource} (value redacted).`);
   }
 
   const manifest = loadJson(opts.manifest, {
     project: roster.project,
     apiVersion: roster.apiVersion,
+    updatedAt: null,
     units: {},
   });
 
-  const coreCnt = roster.units.filter((u) => u.category === 'core').length;
-  const troopCnt = roster.units.filter((u) => u.category === 'troop').length;
-  console.log(
-    `=== Meshy Pro v2 Pipeline (${opts.dryRun ? 'DRY-RUN' : 'LIVE'}) | Roster: ${roster.units.length} units (${coreCnt} core + ${troopCnt} troops) | Running: ${targets.length} ===`
-  );
-  console.log(`API Key status: ${apiKey ? 'configured via MESHY_API_KEY (hidden)' : 'not set (ok for --dry-run)'}`);
+  console.log(`=== Meshy Pro Pipeline (${opts.dryRun ? 'DRY-RUN' : 'LIVE'}) — ${selected.length} unit(s) ===`);
 
-  let okCount = 0;
-  let sampleDry = null;
-  for (const unit of targets) {
-    const res = await runUnit(unit, roster.defaults || {}, manifest, opts, apiKey);
-    if (!sampleDry && res.imageTo3DPayload) sampleDry = res;
-    okCount++;
+  const summary = { ok: 0, skipped: 0, failed: 0 };
+  for (const unit of selected) {
+    try {
+      const r = await runUnit(unit, roster.defaults || {}, manifest, opts, apiKey);
+      if (r.status === 'skipped') summary.skipped++;
+      else summary.ok++;
+    } catch (err) {
+      summary.failed++;
+      console.error(`[FAIL] ${unit.unitId}: ${err.message}`);
+      if (!opts.dryRun) {
+        manifest.units[unit.unitId] = {
+          ...(manifest.units[unit.unitId] || { unitId: unit.unitId }),
+          status: 'failed',
+          error: err.message,
+          updatedAt: new Date().toISOString(),
+        };
+        saveJson(opts.manifest, manifest);
+      }
+    }
   }
 
-  if (opts.dryRun && sampleDry) {
-    console.log('\nSample validated payloads (first target):');
-    console.log('  POST /openapi/v2/image-to-3d:', JSON.stringify(sampleDry.imageTo3DPayload));
-    console.log('  POST /openapi/v2/rigging:    ', JSON.stringify(sampleDry.riggingPayload));
-  }
-
-  console.log(`\nSummary: ${okCount}/${targets.length} units validated/processed with 0 errors.`);
+  console.log(`\nSummary: ok=${summary.ok}, skipped=${summary.skipped}, failed=${summary.failed}`);
+  if (summary.failed > 0) process.exit(1);
 }
 
 main().catch((err) => {
-  console.error('[ERROR]', err.message);
+  console.error(err);
   process.exit(1);
 });

@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { THEME, TS } from '../../data/constants.js';
 import { ctxState, clamp } from '../engine/state.js';
+import { setupProceduralEnvironment } from './env3d.js';
 import { buildTerrain3D, H } from './terrain3d.js';
 import { buildProps3D } from './props3d.js';
 import { buildWeather3D } from './weather3d.js';
@@ -51,9 +56,25 @@ export function init3D() {
   box.insertBefore(hud, el.nextSibling);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(th.fog, th.fogNear || 32, th.fogFar || 82);
+  scene.fog = new THREE.FogExp2(th.fog, 0.0115);
 
-  const cam = new THREE.PerspectiveCamera(32, 1.45, 0.1, 220);
+  const cam = new THREE.PerspectiveCamera(32, 1.45, 0.1, 260);
+
+  // Procedural PMREM HDRI Environment Map + Atmospheric Sky Dome
+  const env = setupProceduralEnvironment(R, scene, ctxState.CH.theme || 'grass', {
+    envIntensity: 0.95,
+    skyRadius: 135,
+    skyCenter: new THREE.Vector3(cols / 2, 0, rows / 2),
+  });
+
+  // EffectComposer Post-Processing Pipeline (RenderPass + Soft Cinematic UnrealBloomPass + OutputPass)
+  const composer = new EffectComposer(R);
+  const renderPass = new RenderPass(scene, cam);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(800, 550), 0.24, 0.45, 0.86);
+  const outputPass = new OutputPass();
+  composer.addPass(renderPass);
+  composer.addPass(bloomPass);
+  composer.addPass(outputPass);
 
   // Crisp Three Houses-style 3-Point Atmospheric Lighting: Sky Hemisphere + Sculpting Sun + Cool/Warm Rim
   const hemi = new THREE.HemisphereLight(th.hemiSky || 0xebf6ff, th.hemiGround || 0x627348, 1.15);
@@ -121,6 +142,9 @@ export function init3D() {
   Object.assign(G3, {
     ok: 1,
     R,
+    composer,
+    bloomPass,
+    env,
     scene,
     cam,
     el,
@@ -157,6 +181,8 @@ export function reset3D() {
   G3.ro && G3.ro.disconnect();
   G3.chars && G3.chars.dispose();
   G3.combatCam && G3.combatCam.dispose();
+  G3.env && G3.env.dispose();
+  G3.composer && G3.composer.dispose();
   G3.el && G3.el.remove();
   G3.hud && G3.hud.remove();
   G3.scene.traverse((o) => {
@@ -181,6 +207,8 @@ export function size3D() {
   const w = Math.max(1, b.clientWidth);
   const h = Math.max(1, b.clientHeight);
   G3.R.setSize(w, h, false);
+  if (G3.composer) G3.composer.setSize(w, h);
+  if (G3.bloomPass) G3.bloomPass.setSize(w, h);
   G3.cam.aspect = w / h;
   G3.cam.updateProjectionMatrix();
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -247,7 +275,11 @@ export function draw3D() {
   G3.chars.update(T, G3.combatCam.blend > 0.35);
   G3.combatCam.updateVFX(dt);
 
-  G3.R.render(G3.scene, G3.cam);
+  if (G3.composer) {
+    G3.composer.render();
+  } else {
+    G3.R.render(G3.scene, G3.cam);
+  }
 
   // Draw crisp 2D HUD overlay for floating damage numbers & screen flashes
   const hg = G3.hg;

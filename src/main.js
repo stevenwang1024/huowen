@@ -29,8 +29,14 @@ import { MUS } from './audio/bgm.js';
 import { IMG, EXPR_IMG, loadAssets } from './ui/assets.js';
 import { syncHud, hideAll } from './ui/hud.js';
 import { bindDialogueControls } from './ui/dialogue.js';
-import { story, bindVnControls } from './ui/vn.js';
-import { openCamp, bindCampControls } from './ui/campUI.js';
+import { story, bindVnControls, getCutsceneStage } from './ui/vn.js';
+import { openCamp, openWorldRoster, bindCampControls, getRosterStage } from './ui/campUI.js';
+import {
+  openWorldMap,
+  closeWorldMap,
+  bindWorldMapControls,
+  getWorldMapInstance,
+} from './ui/worldmapUI.js';
 import { bindInput } from './ui/input.js';
 import { paintTerrain2D, draw2D, terrCanvas } from './render3d/renderer2d.js';
 import { HAS3D, G3, init3D, draw3D } from './render3d/renderer3d.js';
@@ -84,22 +90,32 @@ function drawTitle() {
   ).join('');
 }
 
-function begin(i) {
-  if (i === 0) resetFallenForNewRun();
+function begin(iOrChapterObj) {
+  if (iOrChapterObj === 0) resetFallenForNewRun();
+  closeWorldMap();
   $('title').style.display = 'none';
   $('end').style.display = 'none';
   beep(660, 0.05, 'triangle');
-  initChapter(i);
+  initChapter(iOrChapterObj);
   if (!looping) {
     looping = true;
     requestAnimationFrame(loop);
   }
 }
 
+function enterWorldMap(focusNodeId = null) {
+  $('title').style.display = 'none';
+  $('end').style.display = 'none';
+  hideAll();
+  beep(580, 0.05, 'triangle');
+  openWorldMap(focusNodeId);
+}
+
 function toTitle() {
   const S = ctxState.S;
   if (S && S.mode !== 'idle' && S.mode !== 'move' && !S.over) return;
   if (S) S.over = true;
+  closeWorldMap();
   ctxState.SELCH = Math.min(ctxState.PROG, CHS.length - 1);
   drawTitle();
   hideAll();
@@ -113,7 +129,20 @@ bindMenuClick();
 bindDialogueControls();
 bindVnControls();
 bindCampControls();
+bindWorldMapControls({
+  onLaunchBattle: (chOrIdx) => begin(chOrIdx),
+  onOpenRoster: (tab, onClose) => openWorldRoster(tab, onClose),
+  onToTitle: () => toTitle(),
+});
 bindInput({ confirm, cancel, curW, rewind, endTurn });
+
+if ($('bWorld')) {
+  $('bWorld').onclick = () => {
+    const S = ctxState.S;
+    if (S && S.mode !== 'idle' && S.mode !== 'move' && !S.over) return;
+    enterWorldMap();
+  };
+}
 
 $('bDanger').onclick = () => {
   if (!ctxState.S) return;
@@ -174,15 +203,21 @@ $('pCh').onclick = (e) => {
 };
 drawTitle();
 
-$('bRe').onclick = () => begin(ctxState.CHI);
-$('bNext').onclick = () => begin(Math.min(ctxState.CHI + 1, CHS.length - 1));
+$('bRe').onclick = () => begin(ctxState.CH && (ctxState.CH.isSide || ctxState.CH.isSkirmish) ? ctxState.CH : ctxState.CHI);
+$('bNext').onclick = () => enterWorldMap();
 $('bTitle').onclick = toTitle;
 $('bMenu').onclick = toTitle;
 $('bSpd').onclick = () => {
   ctxState.AF = ctxState.AF === 1 ? 0.55 : 1;
   $('bSpd').textContent = '动画：' + (ctxState.AF === 1 ? '标准' : '快速');
 };
-$('bStart').onclick = () => begin(ctxState.SELCH);
+$('bStart').onclick = () => {
+  if (ctxState.PROG > 0) enterWorldMap(`node_ch${ctxState.SELCH}`);
+  else begin(ctxState.SELCH);
+};
+if ($('bTitleWorld')) {
+  $('bTitleWorld').onclick = () => enterWorldMap(`node_ch${ctxState.SELCH}`);
+}
 
 // Public debug & verification handle
 window.HW = {
@@ -202,6 +237,12 @@ window.HW = {
     story,
     STORY,
     openCamp,
+    openWorldRoster,
+    openWorldMap: enterWorldMap,
+    closeWorldMap,
+    getCutsceneStage,
+    getWorldMapInstance,
+    getRosterStage,
     getSupportsForUnit,
     gameOver,
     fight,
@@ -231,4 +272,5 @@ loadAssets((n, t) => {
   if (IMG.title) $('title').style.backgroundImage = `url(${IMG.title.src})`;
   $('ld').textContent = Object.keys(IMG).length ? '' : '素材未找到，使用内置绘制美术';
   $('bStart').disabled = false;
+  if ($('bTitleWorld')) $('bTitleWorld').disabled = false;
 });

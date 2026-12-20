@@ -50,11 +50,14 @@ export function H(x, z) {
   return h;
 }
 
-/* Generates blended multi-material PBR Albedo, Normal & Roughness maps matching the chapter's tile layout */
+/* Generates blended multi-material PBR Albedo, Normal & Roughness maps matching the chapter's tile layout
+ * Uses 512px source textures + noise-perturbed biome blending to eliminate hard grid seams.
+ */
 function buildBlendedTerrainMaps(cols, rows, themeKey) {
-  const pxPerTile = 32;
+  const pxPerTile = 48;
   const W = cols * pxPerTile;
   const Hpx = rows * pxPerTile;
+  const SRC = 512;
 
   const baseKind =
     themeKey === 'snow'
@@ -66,16 +69,17 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
           : 'grass';
 
   const sets = {
-    base: getPBRSet(baseKind, 128),
-    stone: getPBRSet(themeKey === 'castle' ? 'castle' : 'stone', 128),
-    rock: getPBRSet('rock', 128),
-    sand: getPBRSet('desert', 128),
-    snow: getPBRSet('snow', 128),
+    base: getPBRSet(baseKind, SRC),
+    stone: getPBRSet(themeKey === 'castle' ? 'castle' : 'stone', SRC),
+    rock: getPBRSet('rock', SRC),
+    sand: getPBRSet('desert', SRC),
+    snow: getPBRSet('snow', SRC),
+    dirt: getPBRSet('dirt', SRC),
   };
 
   const getData = (set) => ({
-    alb: set.albCanvas.getContext('2d').getImageData(0, 0, 128, 128).data,
-    rgh: set.roughCanvas.getContext('2d').getImageData(0, 0, 128, 128).data,
+    alb: set.albCanvas.getContext('2d').getImageData(0, 0, SRC, SRC).data,
+    rgh: set.roughCanvas.getContext('2d').getImageData(0, 0, SRC, SRC).data,
     h: set.heightField,
   });
 
@@ -85,6 +89,7 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
     rock: getData(sets.rock),
     sand: getData(sets.sand),
     snow: getData(sets.snow),
+    dirt: getData(sets.dirt),
   };
 
   const albCanvas = document.createElement('canvas');
@@ -103,21 +108,25 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
     return ctxState.MAP[cy][cx];
   };
 
-  // Compute smooth per-pixel material weights by bilinear sampling of neighboring tile types
+  // Compute smooth organic per-pixel material weights (noise-warped transitions remove boxy seams)
   for (let py = 0; py < Hpx; py++) {
-    const wz = py / pxPerTile;
-    const ty = Math.floor(wz - 0.5);
-    const fy = wz - 0.5 - ty;
-    const sy = fy * fy * (3 - 2 * fy);
-    const tv = ((py * 2) % 128 + 128) % 128;
+    const wzRaw = py / pxPerTile;
+    const tv = ((py * 2) % SRC + SRC) % SRC;
 
     for (let px = 0; px < W; px++) {
-      const wx = px / pxPerTile;
-      const tx = Math.floor(wx - 0.5);
-      const fx = wx - 0.5 - tx;
+      const wxRaw = px / pxPerTile;
+      const warpX = Math.sin(wzRaw * 4.2 + wxRaw * 2.1) * 0.14;
+      const warpZ = Math.cos(wxRaw * 4.1 - wzRaw * 2.3) * 0.14;
+      const wx = wxRaw;
+      const wz = wzRaw;
+      const tx = Math.floor(wxRaw + warpX - 0.5);
+      const ty = Math.floor(wzRaw + warpZ - 0.5);
+      const fx = clamp(wxRaw + warpX - 0.5 - tx, 0, 1);
+      const fy = clamp(wzRaw + warpZ - 0.5 - ty, 0, 1);
       const sx = fx * fx * (3 - 2 * fx);
-      const tu = ((px * 2) % 128 + 128) % 128;
-      const sIdx = tv * 128 + tu;
+      const sy = fy * fy * (3 - 2 * fy);
+      const tu = ((px * 2) % SRC + SRC) % SRC;
+      const sIdx = tv * SRC + tu;
       const sp = sIdx * 4;
 
       // 4 neighboring tile centers for smooth material transitions
@@ -220,12 +229,12 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
         b *= sk * 0.88;
       }
 
-      // Forest floor moss/shadow darkening
+      // Forest floor moss/humus soil natural blending
       if (wForest > 0.05) {
-        const fk = 1 - wForest * 0.14;
-        r *= fk;
-        g *= fk * 1.04;
-        b *= fk * 0.93;
+        const fk = wForest * 0.36;
+        r = r * (1 - fk) + tex.dirt.alb[sp] * 0.72 * fk;
+        g = g * (1 - fk) + tex.dirt.alb[sp + 1] * 0.82 * fk;
+        b = b * (1 - fk) + tex.dirt.alb[sp + 2] * 0.68 * fk;
       }
 
       // Snow ridge blending on snow maps
@@ -236,21 +245,21 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
         rough = rough * (1 - snowCap) + tex.snow.rgh[sp] * snowCap;
       }
 
-      // Riverbank sandy edge transition
-      if (wWater > 0.08 && wWater < 0.72) {
-        const edge = Math.sin(((wWater - 0.08) / 0.64) * Math.PI) * 0.45;
-        r = r * (1 - edge) + 178 * edge;
-        g = g * (1 - edge) + 158 * edge;
-        b = b * (1 - edge) + 116 * edge;
+      // Riverbank pebble/sand edge transition
+      if (wWater > 0.06 && wWater < 0.76) {
+        const edge = Math.sin(((wWater - 0.06) / 0.7) * Math.PI) * 0.55;
+        r = r * (1 - edge) + tex.dirt.alb[sp] * 1.15 * edge;
+        g = g * (1 - edge) + tex.dirt.alb[sp + 1] * 1.12 * edge;
+        b = b * (1 - edge) + tex.dirt.alb[sp + 2] * 1.05 * edge;
       }
 
-      // Subtle tactical grid line etched softly into terrain
+      // Ultra-subtle etched tactical grid (visible on inspection, never harsh grid seams)
       const gx = px % pxPerTile;
       const gy = py % pxPerTile;
       if (gx === 0 || gy === 0) {
-        r *= 0.9;
-        g *= 0.9;
-        b *= 0.9;
+        r *= 0.955;
+        g *= 0.955;
+        b *= 0.955;
       }
 
       const oIdx = py * W + px;
@@ -366,21 +375,22 @@ export function buildTerrain3D(scene, renderer) {
   scene.add(skirt);
 
   // Animated normal-mapped reflective water for river / oasis / castle moat tiles
-  const waterSet = getPBRSet('waterNormal', 128);
+  const waterSet = getPBRSet('waterNormal', 256);
   const waterNorm = waterSet.normalMap.clone();
   waterNorm.wrapS = waterNorm.wrapT = THREE.RepeatWrapping;
   waterNorm.repeat.set(cols * 0.9, 1.5);
   waterNorm.needsUpdate = true;
 
-  const waterColor = themeKey === 'desert' ? 0x2f8da8 : themeKey === 'castle' ? 0x2d5478 : 0x3b86bd;
+  const waterColor = themeKey === 'desert' ? 0x2a86a3 : themeKey === 'castle' ? 0x264b70 : 0x2f7cb8;
   const waterMat = new THREE.MeshStandardMaterial({
     color: waterColor,
     normalMap: waterNorm,
-    normalScale: new THREE.Vector2(0.6, 0.6),
-    roughness: 0.14,
-    metalness: 0.45,
+    normalScale: new THREE.Vector2(0.75, 0.75),
+    roughness: 0.08,
+    metalness: 0.62,
+    envMapIntensity: 1.55,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.82,
   });
 
   const waterMeshes = [];

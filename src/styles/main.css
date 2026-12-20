@@ -181,8 +181,8 @@ canvas#map{display:block;width:100%;height:auto;cursor:pointer;touch-action:mani
 .camp .row.bk{grid-template-columns:repeat(2,minmax(0,1fr))}
 .camp .row button{flex:1 1 calc(50% - 5px)}
 }
-/* Multi-expression Visual Novel System */
-.vn{position:fixed;inset:0;z-index:80;display:none;background:#05070b;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;transition:opacity .45s}
+/* === Milestone 3A: 3D Live Interactive Cutscene Stage (Cinematic Widescreen + Compact Inset Portrait) === */
+.vn{position:fixed;inset:0;z-index:80;display:none;background:#05070b;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;transition:opacity .42s}
 .vn.vn-shaking{animation:vnShake .38s ease-out}
 @keyframes vnShake{
   0%,100%{transform:translate(0,0)}
@@ -190,31 +190,32 @@ canvas#map{display:block;width:100%;height:auto;cursor:pointer;touch-action:mani
   45%{transform:translate(calc(var(--vn-shake,8px)*-0.8),calc(var(--vn-shake,8px)*0.4))}
   70%{transform:translate(calc(var(--vn-shake,8px)*0.5),calc(var(--vn-shake,8px)*-0.3))}
 }
-.vn .bg{position:absolute;inset:-4%;background:#0b0f16 center/cover no-repeat;transition:opacity .35s;animation:kb 40s ease-in-out infinite alternate}
-.vn .cg{position:absolute;inset:0;background:#000 center/cover no-repeat;opacity:0;pointer-events:none;transition:opacity .45s;z-index:1}
+.vn-stage3d{position:absolute;inset:0;z-index:0}
+.vn .bg{position:absolute;inset:-4%;background:#0b0f16 center/cover no-repeat;transition:opacity .35s;animation:kb 40s ease-in-out infinite alternate;opacity:0;pointer-events:none}
+.vn .cg{position:absolute;inset:-2%;background:#000 center/cover no-repeat;opacity:0;pointer-events:none;transition:opacity .48s;z-index:2;animation:kb 28s ease-in-out infinite alternate}
 .vn .cg.show{opacity:1}
-.vn .flash{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:6}
+.vn-letterbox{position:absolute;left:0;right:0;height:clamp(22px,4.5vh,46px);background:#05070b;z-index:3;pointer-events:none}
+.vn-letterbox.top{top:0;border-bottom:1px solid #c39a4e30}
+.vn-letterbox.bot{bottom:0;border-top:1px solid #c39a4e30}
+.vn .flash{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:7}
 .vn .flash.go{animation:vnFlashAnim .42s ease-out forwards}
 @keyframes vnFlashAnim{0%{opacity:1}100%{opacity:0}}
-@keyframes kb{from{transform:scale(1)}to{transform:scale(1.07) translate(-1.2%,-1%)}}
-.vn .shade{position:absolute;inset:0;background:linear-gradient(#0000 45%,#000a);z-index:1}
-.vn .vch{position:absolute;bottom:0;z-index:2;width:min(44vw,calc(86vh*416/512));height:auto;aspect-ratio:416/512;transition:filter .3s,opacity .35s,transform .35s;filter:drop-shadow(0 10px 28px #000d)}
-.vn .vch.L{left:max(0px,calc(50% - min(44vw,calc(86vh*416/512)) - 12vw))}.vn .vch.R{right:max(0px,calc(50% - min(44vw,calc(86vh*416/512)) - 12vw));transform:scaleX(-1)}
-.vn .vch.dim{filter:brightness(.32) saturate(.5) drop-shadow(0 10px 28px #000d)}
-.vn .vch.off{opacity:0}
-.vn .vch.L.in{animation:vinL .42s ease-out}.vn .vch.R.in{animation:vinR .42s ease-out}
-@keyframes vinL{from{opacity:0;translate:-42px 0}}@keyframes vinR{from{opacity:0;translate:42px 0}}
-/* In-place expression transition animations (same speaker) */
-.vn .vch.expr-hop{animation:vnExprHop .28s ease-out}
-.vn .vch.expr-tremble{animation:vnExprTremble .3s ease-out}
-.vn .vch.expr-swap{animation:vnExprSwap .22s ease-out}
-@keyframes vnExprHop{0%{translate:0 0}45%{translate:0 -12px}100%{translate:0 0}}
-@keyframes vnExprTremble{0%,100%{translate:0 0}25%{translate:-6px 0}55%{translate:6px 0}80%{translate:-3px 0}}
-@keyframes vnExprSwap{0%{opacity:.78}100%{opacity:1}}
-.vn .box{position:absolute;z-index:3;left:50%;transform:translateX(-50%);bottom:3.5vh;width:min(960px,94vw);min-height:clamp(110px,19vh,170px);box-sizing:border-box;background:linear-gradient(#141b2aeb,#0b0f19f2);border:2px solid #c39a4e;border-radius:14px;padding:22px 28px 26px;color:#f4ecd8;font:500 clamp(15px,2.2vw,21px)/1.75 "Noto Sans SC",sans-serif;box-shadow:0 8px 30px #000c,inset 0 0 0 1px #ffffff14;transition:opacity .3s}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.06) translate(-1%,-0.8%)}}
+.vn .shade{position:absolute;inset:0;background:linear-gradient(180deg,#0000 58%,#060911c8 92%,#060911f0 100%);z-index:2;pointer-events:none}
+.vn-cinematic-dock{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:clamp(28px,5.2vh,52px);width:min(1040px,94vw);display:flex;align-items:flex-end;gap:16px}
+.vn-inset-wrap{width:clamp(108px,12vw,148px);aspect-ratio:240/296;flex:none;border-radius:12px;overflow:hidden;border:2px solid #d9b66a;background:linear-gradient(180deg,#202a3d,#0d131f);box-shadow:0 10px 28px #000c,inset 0 0 0 1px #ffffff20;opacity:0;transform:translateY(14px) scale(.94);transition:opacity .26s,transform .26s;display:none}
+.vn-inset-wrap.show{display:block;opacity:1;transform:none}
+.vn-inset-wrap canvas{width:100%;height:100%;display:block}
+.vn-inset-wrap.expr-hop{animation:vnExprHop .28s ease-out}
+.vn-inset-wrap.expr-tremble{animation:vnExprTremble .3s ease-out}
+.vn-inset-wrap.expr-swap{animation:vnExprSwap .22s ease-out}
+@keyframes vnExprHop{0%{transform:translateY(0)}45%{transform:translateY(-8px)}100%{transform:translateY(0)}}
+@keyframes vnExprTremble{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(5px)}80%{transform:translateX(-2px)}}
+@keyframes vnExprSwap{0%{opacity:.72}100%{opacity:1}}
+.vn .box{position:relative;flex:1;min-height:clamp(98px,14.5vh,142px);box-sizing:border-box;background:linear-gradient(180deg,#111724e6,#090d16f2);border:1.5px solid #c39a4eb8;border-radius:14px;padding:22px 26px 22px;color:#f4ecd8;font:500 clamp(15px,2vw,20px)/1.7 "Noto Sans SC",sans-serif;box-shadow:0 10px 34px #000c,inset 0 0 0 1px #ffffff12;backdrop-filter:blur(8px);transition:opacity .28s}
 .vn .box::after{content:"▼";position:absolute;right:16px;bottom:8px;font-size:12px;color:#e6c784;animation:blink 1s infinite}
-.vn .nm-row{position:absolute;top:-19px;left:26px;display:flex;align-items:center;gap:8px}
-.vn .nm{background:linear-gradient(#f0d48c,#b8893a);color:#2a1a05;font:900 clamp(15px,2vw,19px) "Noto Serif SC",serif;padding:3px 20px;border-radius:8px;box-shadow:0 3px 10px #0008;letter-spacing:.08em}
+.vn .nm-row{position:absolute;top:-18px;left:22px;display:flex;align-items:center;gap:8px}
+.vn .nm{background:linear-gradient(#f0d48c,#b8893a);color:#2a1a05;font:900 clamp(14px,1.8vw,18px) "Noto Serif SC",serif;padding:3px 18px;border-radius:8px;box-shadow:0 3px 10px #0008;letter-spacing:.08em}
 .vn .nm:empty{display:none}
 .vn .expr-badge{font:700 12px "Noto Sans SC",sans-serif;padding:2px 8px;border-radius:999px;background:#2a1e10e0;border:1px solid #c39a4e90;color:#ffe6a0;letter-spacing:.05em}
 .vn .expr-badge:empty{display:none}
@@ -223,12 +224,156 @@ canvas#map{display:block;width:100%;height:auto;cursor:pointer;touch-action:mani
 .vn .expr-badge[data-expr="happy"]{background:#29522de6;border-color:#8fe096;color:#d8ffdc}
 .vn .expr-badge[data-expr="surprised"]{background:#594012e6;border-color:#ffd35a;color:#fff2c0}
 .vn .expr-badge[data-expr="hurt"]{background:#521830e6;border-color:#f078a8;color:#ffd6e8}
-.vn .box.nar{background:#000b;border-color:#c39a4e55;text-align:center;color:#e8dfc8;font-family:"Noto Serif SC",serif}
-.vn .card{position:absolute;inset:0;z-index:4;display:grid;place-items:center;background:#000;opacity:0;transition:opacity .5s;pointer-events:none;text-align:center}
+.vn .box.nar{background:#090d16d8;border-color:#c39a4e55;text-align:center;color:#e8dfc8;font-family:"Noto Serif SC",serif}
+.vn .card{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#000;opacity:0;transition:opacity .5s;pointer-events:none;text-align:center}
 .vn .card h3{margin:0;font:900 clamp(20px,3.4vw,30px) "Noto Serif SC",serif;color:#c39a4e;letter-spacing:.5em}
 .vn .card p{margin:12px 0 0;font:900 clamp(30px,6.4vw,60px) "Noto Serif SC",serif;color:#fff4d6;letter-spacing:.25em;text-shadow:0 0 30px #c39a4e90}
-.vn .ctl{position:absolute;top:12px;right:12px;display:flex;gap:8px;z-index:5}
-.vn .ctl button{min-height:34px;padding:4px 14px;font-size:14px;background:#000a;color:#f4ecd8;border:1px solid #c39a4e90;box-shadow:none}
+.vn .ctl{position:absolute;top:14px;right:16px;display:flex;gap:8px;z-index:6}
+.vn .ctl button{min-height:34px;padding:4px 14px;font-size:14px;background:#090d16cc;color:#f4ecd8;border:1px solid #c39a4e90;box-shadow:none}
 .vn .ctl button.on{background:#c39a4e;color:#1d1406}
-@media(max-width:700px){.vn .vch{width:86vw}.vn .vch.L{left:-8vw}.vn .vch.R{right:-8vw}.vn .vch.dim{opacity:0}.vn .box{bottom:2vh;padding:20px 18px 24px}}
+
+.title-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+#bTitleWorld{background:linear-gradient(#263854,#162336);color:#f4e6c2;border:1.5px solid #d4af62;box-shadow:0 3px 14px #0008}
+
+/* === Milestone 3A: Grand 3D Valdland Continent World Map === */
+.worldmap{position:fixed;inset:0;z-index:65;display:none;flex-direction:column;background:#0c1724;color:var(--paper);overflow:hidden}
+.wm-canvas-host{position:absolute;inset:0;z-index:0;cursor:grab}
+.wm-canvas-host:active{cursor:grabbing}
+.wm-topbar{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px 18px;background:linear-gradient(180deg,#0b111ce8,#0b111c90 78%,transparent);border-bottom:1px solid #c39a4e40}
+.wm-brand h2{margin:0;font:900 24px/1.1 "Noto Serif SC",serif;color:#ffe49c;letter-spacing:.08em;text-shadow:0 2px 10px #000}
+.wm-brand small{display:block;font-size:12px;color:#c8d4e0;margin-top:2px}
+.wm-resources{display:flex;gap:8px;flex-wrap:wrap}
+.wm-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:13px;background:#0e1624d8;border:1px solid #c39a4e66;color:#e8dfc8}
+.wm-pill b{font-size:15px;font-variant-numeric:tabular-nums}
+.wm-pill.gold b{color:#ffd866}.wm-pill.ore b{color:#7cd4ff}.wm-pill.seal b{color:#e6a8ff}
+.wm-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.wm-actions button{min-height:38px;padding:6px 14px;font-size:14px;background:#101928e0;color:#f3ead6;border:1px solid #c39a4e88;box-shadow:0 4px 12px #0007}
+.wm-actions button.wm-act-pri{background:linear-gradient(#f2d78e,#c99a42);color:#241606;border-color:#ffe7a6}
+.wm-left-rail{position:absolute;z-index:2;left:16px;top:86px;bottom:18px;width:236px;display:flex;flex-direction:column;background:#0d1421cc;border:1px solid #c39a4e55;border-radius:12px;backdrop-filter:blur(8px);overflow:hidden;box-shadow:0 12px 32px #0008}
+.wm-rail-hd{padding:8px 12px;font:900 14px "Noto Serif SC",serif;color:#f0d48c;border-bottom:1px solid #c39a4e38;letter-spacing:.1em}
+.wm-node-list{flex:1;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:4px}
+.wm-node-btn{display:flex;align-items:center;gap:8px;text-align:left;min-height:0;padding:7px 9px;border-radius:8px;background:#00000044;color:#ede4cf;border:1px solid #ffffff14;box-shadow:none;font-size:13px}
+.wm-node-btn b{display:block;font:700 13px "Noto Serif SC",serif;line-height:1.2}
+.wm-node-btn small{display:block;font-size:11px;color:#b8c2ce;font-weight:400}
+.wm-node-btn.sel{background:linear-gradient(90deg,#3b2e16e8,#1b2434e8);border-color:#f0cf7b;color:#fff6dc}
+.wm-node-btn.locked{opacity:.45}
+.wm-dot{width:10px;height:10px;border-radius:50%;flex:none}
+.wm-dot.main{background:#ffd364;box-shadow:0 0 8px #ffd364}
+.wm-dot.side{background:#62c8ff;box-shadow:0 0 8px #62c8ff}
+.wm-dot.skirmish{background:#ff6454;box-shadow:0 0 8px #ff6454}
+.wm-dot.caravan{background:#66e296;box-shadow:0 0 8px #66e296}
+.wm-chk{margin-left:auto;font-style:normal;color:#78e696;font-weight:900}
+.wm-card{position:absolute;z-index:2;right:18px;bottom:20px;width:min(368px,90vw);background:linear-gradient(160deg,#121a2ae8,#0b101bf2);border:1.5px solid #c9a252a8;border-radius:14px;padding:16px 18px;box-shadow:0 16px 40px #000b;backdrop-filter:blur(10px)}
+.wm-badge-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.wm-type-badge{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;letter-spacing:.06em}
+.wm-type-badge.main{background:#523c10;color:#ffe28a;border:1px solid #e0b44c}
+.wm-type-badge.side{background:#123854;color:#8ad8ff;border:1px solid #5ac4ff}
+.wm-type-badge.skirmish{background:#541a18;color:#ff9e94;border:1px solid #ff6454}
+.wm-type-badge.caravan{background:#14462c;color:#8cf2b2;border:1px solid #62e092}
+.wm-region{font-size:12px;color:#b8c4d2}
+.wm-card h3{margin:0;font:900 24px "Noto Serif SC",serif;color:#fff2ce}
+.wm-sub{font-size:13px;color:#d6c6a2;margin:2px 0 8px}.wm-sub em{font-style:normal;color:#82d8ff}
+.wm-desc{margin:0 0 10px;font-size:13.5px;line-height:1.55;color:#dbe2ea}
+.wm-rew-lbl{font-size:12px;color:#c39a4e;margin-bottom:4px;font-weight:700}
+.wm-rew-tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.wm-rew-tags span{font-size:12px;padding:2px 8px;border-radius:6px;background:#ffffff12;border:1px solid #c39a4e48;color:#ffe6a6}
+.wm-launch{width:100%;font:900 16px "Noto Serif SC",serif;background:linear-gradient(#f5dd98,#c9983c);color:#261604;border-color:#ffeaac;letter-spacing:.08em}
+
+/* Caravan Shop Modal */
+.wm-shop-modal{position:fixed;inset:0;z-index:72;display:none;place-items:center;background:#05080ecc;backdrop-filter:blur(6px);padding:16px}
+.shop-box{width:min(920px,96vw);max-height:86vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#141d2df8,#0d131ff8);border:2px solid #c9a252;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px #000d}
+.shop-hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid #c39a4e48}
+.shop-hd b{font:900 20px "Noto Serif SC",serif;color:#ffe49c;display:block}
+.shop-hd small{font-size:12px;color:#b8c4d2}
+.shop-x{margin-left:auto;min-height:34px;padding:4px 12px;background:#2a1c1c;color:#f4d8d8;border-color:#a85454;box-shadow:none}
+.shop-tabs{display:flex;gap:8px;padding:10px 16px 6px}
+.shop-tabs button{min-height:34px;padding:4px 14px;font-size:13px;background:#0a101a;color:#e0d6be;border-color:#c39a4e55;box-shadow:none}
+.shop-tabs button.sel{background:linear-gradient(#f0d48c,#c4943a);color:#241604}
+.shop-msg{margin:4px 16px;padding:6px 12px;border-radius:8px;background:#c39a4e28;border:1px solid #c39a4e88;color:#ffe69a;font-size:13px}
+.shop-body{flex:1;overflow:auto;padding:10px 16px 16px}
+.shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.shop-item{background:#0a101ac8;border:1px solid #c39a4e44;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.shop-item.owned{border-color:#68d68880}
+.shop-top{display:flex;align-items:center;gap:7px}.shop-top b{font-size:15px;color:#fff4d8}
+.shop-own{margin-left:auto;font-size:11px;padding:2px 7px;border-radius:999px;background:#20324a;color:#9cd4ff}
+.shop-meta{font-size:12px;color:#b8c4d2;line-height:1.45}
+.shop-act{display:flex;gap:6px;margin-top:auto}
+.shop-act button{min-height:32px;padding:4px 10px;font-size:12.5px;background:linear-gradient(#ebd086,#bd8e34);color:#241604;box-shadow:none;flex:1}
+.shop-act button.sell{background:#242b38;color:#dbe2ea;border-color:#5a687a;flex:0 0 auto}
+.shop-done{font-size:12px;color:#82e69c;font-weight:700}
+
+/* === Milestone 3A: Visual 3D Real-Time Dress-Up Roster Studio === */
+.roster3d{position:fixed;inset:0;z-index:75;display:none;flex-direction:column;background:#0d131e;color:var(--paper);overflow:hidden}
+.r3-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 16px;background:linear-gradient(90deg,#121a28,#1a2334);border-bottom:1px solid #c39a4e55}
+.r3-top b{font:900 18px "Noto Serif SC",serif;color:#ffe294;letter-spacing:.06em}
+.r3-res{display:flex;gap:8px;margin-left:auto}
+.r3-go{min-height:38px;padding:6px 18px;font:900 15px "Noto Serif SC",serif;background:linear-gradient(#f5dd98,#c9983c);color:#241504;border-color:#ffeaa8}
+.r3-body{flex:1;display:grid;grid-template-columns:56% 44%;min-height:0}
+.r3-left{position:relative;background:#121925;border-right:1px solid #c39a4e40;overflow:hidden}
+.r3-stage-host{position:absolute;inset:0;cursor:grab}
+.r3-stage-host:active{cursor:grabbing}
+.r3-cam-bar{position:absolute;top:12px;left:14px;right:14px;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.r3-cam-bar button{min-height:32px;padding:4px 11px;font-size:12.5px;background:#0c121ed0;color:#efe5ce;border:1px solid #c39a4e70;box-shadow:none}
+.r3-hint{margin-left:auto;font-size:12px;color:#a8b6c8;background:#0b101ab8;padding:3px 10px;border-radius:999px}
+.r3-hero-plate{position:absolute;left:16px;bottom:16px;z-index:2;background:linear-gradient(135deg,#0f1624e0,#0a0f1ae8);border:1.5px solid #c39a4e88;border-radius:12px;padding:10px 16px;backdrop-filter:blur(8px);min-width:260px}
+.r3-hp-name{font:900 24px "Noto Serif SC",serif;color:#fff4d8;display:flex;align-items:baseline;gap:10px}
+.r3-lv{font:700 14px "Noto Sans SC",sans-serif;color:#ffd866;background:#3a2c10;padding:2px 8px;border-radius:999px}
+.r3-hp-sub{font-size:13px;color:#c2ccd8;margin:2px 0 6px}
+.r3-hp-chips{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#f4e6c6}
+.r3-hp-chips span{display:inline-flex;align-items:center;gap:5px;background:#ffffff12;border:1px solid #c39a4e50;padding:2px 9px;border-radius:6px}
+.r3-out-chip{color:#9ad8ff!important;border-color:#5ab4ff66!important}
+
+.r3-right{display:flex;flex-direction:column;min-height:0;background:linear-gradient(180deg,#121a28,#0d131e);padding:10px 14px;gap:8px}
+.r3-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;flex:none}
+.r3-av{flex:none;width:68px;min-height:0;padding:4px;display:flex;flex-direction:column;align-items:center;gap:2px;background:#0a0f18;color:#d8d0be;border:1.5px solid #c39a4e38;border-radius:9px;box-shadow:none;font-size:12px}
+.r3-av canvas{width:54px;height:66px;border-radius:6px;background:#1e2838}
+.r3-av span{font-weight:700;white-space:nowrap}.r3-av span b{color:#ffd866;margin-left:2px}
+.r3-av small{font-size:10px;opacity:.75}
+.r3-av.sel{background:linear-gradient(180deg,#3d2f14,#201a0e);border-color:#f5d684;color:#fff6dc;box-shadow:0 0 12px #f0c86036}
+
+.r3-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;padding:8px 10px;background:#090e18a8;border:1px solid #c39a4e35;border-radius:10px;flex:none}
+.r3-stat{display:flex;flex-direction:column;gap:2px}
+.r3-st-top{display:flex;justify-content:space-between;font-size:12px;color:#cad4e0}.r3-st-top b{color:#fff4d8;font-variant-numeric:tabular-nums}
+.r3-st-bar{height:6px;background:#ffffff14;border-radius:999px;overflow:hidden}
+.r3-st-bar i{display:block;height:100%;border-radius:999px;transition:width .25s}
+
+.r3-tabs{display:flex;gap:5px;flex-wrap:wrap;flex:none}
+.r3-tabs button{min-height:34px;padding:4px 11px;font-size:12.5px;background:#0a0f18;color:#d6ccb4;border:1px solid #c39a4e48;box-shadow:none;flex:1}
+.r3-tabs button.sel{background:linear-gradient(#f2d78e,#c59438);color:#241504;border-color:#ffe7a6}
+.r3-msg{display:none;padding:6px 10px;border-radius:8px;background:#c39a4e26;border:1px solid #c39a4e88;color:#ffe69e;font-size:12.5px;flex:none}
+.r3-tab-body{flex:1;overflow:auto;padding-right:2px}
+.r3-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.r3-grid.compact{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.r3-card{background:#0a101ad8;border:1px solid #c39a4e44;border-radius:10px;padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+.r3-card.active{border-color:#ffd866;background:linear-gradient(145deg,#252014e0,#0f1624e8);box-shadow:0 0 14px #ffd86624}
+.r3-card.locked{opacity:.72}
+.r3-c-top{display:flex;align-items:center;gap:6px}.r3-c-top b{font-size:14px;color:#fff4d8}
+.r3-plus{font-style:normal;color:#78e2ff;font-weight:900}
+.r3-tag{margin-left:auto;font-size:11px;padding:1px 7px;border-radius:999px;background:#233246;color:#9cd4ff}
+.r3-tag.eq{background:#4d3812;color:#ffe48a}
+.r3-swatch{width:18px;height:18px;border-radius:50%;border:2px solid #e6c784;flex:none}
+.r3-desc{font-size:11.5px;color:#b8c4d2;line-height:1.4}
+.r3-pills{display:flex;flex-wrap:wrap;gap:4px}
+.r3-pills span{font-size:11px;padding:1px 6px;border-radius:5px;background:#ffffff12;color:#dce4ec}
+.r3-c-acts{display:flex;gap:5px;margin-top:auto;flex-wrap:wrap}
+.r3-c-acts button{min-height:30px;padding:3px 9px;font-size:12px;background:#1a263a;color:#f0e8d4;border:1px solid #c39a4e66;box-shadow:none;flex:1}
+.r3-c-acts button.forge{background:linear-gradient(#ebd086,#bd8e34);color:#241504;border-color:#ffe7a6}
+.r3-max{font-size:11.5px;color:#86e6a2;font-weight:700}
+.r3-lock{font-size:11.5px;color:#a0aebc}
+.r3-subhd{margin:10px 0 6px;font:900 13px "Noto Serif SC",serif;color:#e6c784}
+.r3-prom-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:8px;border-radius:10px;background:#182032;border:1px solid #c39a4e66}
+.r3-prom-bar b{display:block;font-size:14px;color:#ffe294}.r3-prom-bar small{font-size:11.5px;color:#b8c4d2}
+.r3-prom-bar button{min-height:34px;padding:4px 12px;font-size:12.5px;background:linear-gradient(#f2d78e,#c59438);color:#241504;box-shadow:none;flex:none}
+.r3-pills-row{display:flex;flex-wrap:wrap;gap:6px}
+.r3-sk-btn{min-height:34px;padding:4px 10px;font-size:12.5px;background:#0e1624;color:#e8dfc8;border:1px solid #c39a4e55;box-shadow:none}
+.r3-sk-btn.sel{background:linear-gradient(#f2d78e,#c59438);color:#241504}
+.r3-sk-btn small{display:block;font-size:10.5px;opacity:.8}
+.r3-book{min-height:0;padding:7px 8px;display:flex;flex-direction:column;gap:2px;text-align:left;background:#0a101a;color:#e8dfc8;border:1px solid #c39a4e48;box-shadow:none}
+.r3-book b{font-size:13px;color:#fff2cc}.r3-book small{font-size:11px;color:#ffe08a}.r3-book span{font-size:10.5px;color:#9eb0c4}
+.r3-book.done{border-color:#66d68866}
+
+@media(max-width:900px){
+  .r3-body{grid-template-columns:1fr;grid-template-rows:44% 56%}
+  .wm-left-rail{display:none}
+}
 @media(prefers-reduced-motion:reduce){.banner div.show{animation-duration:.01s}}

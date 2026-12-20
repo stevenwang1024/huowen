@@ -90,7 +90,7 @@ function makeTexture(canvas, isColor = false, repeat = 1) {
   return tex;
 }
 
-export function getPBRSet(kind, size = 128) {
+export function getPBRSet(kind, size = 512) {
   const key = `${kind}_${size}`;
   if (pbrCache[key]) return pbrCache[key];
 
@@ -119,106 +119,129 @@ export function getPBRSet(kind, size = 128) {
 
       if (kind === 'grass' || kind === 'ford') {
         const n1 = fbmTile(u, v, 4, 4, 11);
-        const blade = tileNoise(u, v * 2, 16, 37);
-        const fine = fbmTile(u, v, 16, 2, 71);
-        h = n1 * 0.55 + blade * 0.3 + fine * 0.15;
-        const warm = kind === 'ford' ? 0.18 : 0;
-        r = 74 + n1 * 48 + blade * 20 + warm * 40;
-        g = 114 + n1 * 56 + blade * 24 - warm * 14;
-        b = 52 + n1 * 22 + fine * 14;
-        rough = 0.82 - blade * 0.12;
+        const dirtPatch = Math.max(0, fbmTile(u, v, 3, 3, 29) - 0.56) * 2.1;
+        const blade = tileNoise(u, v * 2.5, 24, 37);
+        const fine = fbmTile(u, v, 24, 2, 71);
+        const clover = hash2(x >> 1, y >> 1, 97) > 0.992 ? 1 : 0;
+        h = n1 * 0.45 + blade * 0.35 + fine * 0.2 - dirtPatch * 0.25;
+        const warm = kind === 'ford' ? 0.22 : 0;
+        const gR = 66 + n1 * 48 + blade * 24 + warm * 44;
+        const gG = 104 + n1 * 56 + blade * 26 - warm * 16;
+        const gB = 46 + n1 * 22 + fine * 14;
+        // Blend subtle earthy soil patches into meadow for natural realism
+        const dR = 112 + fine * 28;
+        const dG = 92 + fine * 22;
+        const dB = 64 + fine * 16;
+        const dp = Math.min(0.65, dirtPatch);
+        r = gR * (1 - dp) + dR * dp + clover * 28;
+        g = gG * (1 - dp) + dG * dp + clover * 30;
+        b = gB * (1 - dp) + dB * dp + clover * 12;
+        rough = 0.84 - blade * 0.14 + dp * 0.08;
+      } else if (kind === 'dirt') {
+        const n1 = fbmTile(u, v, 4, 4, 41);
+        const pebbles = tileNoise(u, v, 28, 83);
+        const fine = fbmTile(u, v, 16, 3, 107);
+        h = n1 * 0.5 + pebbles * 0.3 + fine * 0.2;
+        r = 118 + n1 * 42 + pebbles * 20;
+        g = 94 + n1 * 34 + pebbles * 16;
+        b = 66 + n1 * 24 + pebbles * 12;
+        rough = 0.9 - pebbles * 0.12;
       } else if (kind === 'snow') {
-        const drift = fbmTile(u * 0.8, v * 1.4, 4, 4, 19);
-        const sparkle = hash2(x, y, 91) > 0.985 ? 1 : 0;
-        h = drift * 0.8 + fbmTile(u, v, 12, 2, 53) * 0.2;
-        r = 212 + drift * 34 + sparkle * 20;
-        g = 222 + drift * 28 + sparkle * 18;
-        b = 232 + drift * 22 + sparkle * 12;
-        rough = sparkle ? 0.22 : 0.62 + (1 - drift) * 0.2;
+        const drift = fbmTile(u * 0.75, v * 1.5, 4, 4, 19);
+        const windRipple = Math.sin((u * 3 + v * 7 + drift * 1.8) * Math.PI * 2) * 0.5 + 0.5;
+        const sparkle = hash2(x, y, 91) > 0.988 ? 1 : 0;
+        h = drift * 0.65 + windRipple * 0.2 + fbmTile(u, v, 16, 2, 53) * 0.15;
+        r = 206 + drift * 34 + windRipple * 12 + sparkle * 22;
+        g = 218 + drift * 28 + windRipple * 10 + sparkle * 20;
+        b = 232 + drift * 20 + windRipple * 8 + sparkle * 14;
+        rough = sparkle ? 0.16 : 0.55 + (1 - drift) * 0.24;
       } else if (kind === 'desert') {
-        const ripple = Math.sin((v * 8 + fbmTile(u, v, 4, 3, 23) * 1.6) * Math.PI * 2) * 0.5 + 0.5;
-        const grain = fbmTile(u, v, 16, 3, 61);
+        const warp = fbmTile(u, v, 4, 3, 23);
+        const ripple = Math.sin((v * 12 + warp * 2.1) * Math.PI * 2) * 0.5 + 0.5;
+        const grain = fbmTile(u, v, 24, 3, 61);
         h = ripple * 0.65 + grain * 0.35;
-        r = 196 + ripple * 26 + grain * 18;
-        g = 162 + ripple * 22 + grain * 14;
-        b = 104 + ripple * 14 + grain * 12;
-        rough = 0.86 - grain * 0.1;
+        r = 194 + ripple * 28 + grain * 18;
+        g = 158 + ripple * 24 + grain * 14;
+        b = 98 + ripple * 16 + grain * 12;
+        rough = 0.85 - grain * 0.12;
       } else if (kind === 'stone' || kind === 'castle') {
-        const cols = 4;
-        const rows = 4;
+        const cols = 6;
+        const rows = 6;
         const row = Math.floor(v * rows);
         const offset = (row % 2) * 0.5;
         const gx = (u * cols + offset) % 1;
         const gy = (v * rows) % 1;
-        const mortar = gx < 0.06 || gx > 0.94 || gy < 0.06 || gy > 0.94 ? 1 : 0;
+        const mortar = gx < 0.055 || gx > 0.945 || gy < 0.055 || gy > 0.945 ? 1 : 0;
+        const bevel = !mortar && (gx < 0.11 || gx > 0.89 || gy < 0.11 || gy > 0.89) ? -0.14 : 0;
         const cellId = Math.floor(u * cols + offset) * 17 + row * 31;
-        const shade = (hash2(cellId, row, 101) - 0.5) * 26;
-        const grain = fbmTile(u, v, 12, 3, 131);
-        h = mortar ? 0.12 : 0.65 + grain * 0.35;
-        const base = kind === 'castle' ? 132 : 148;
-        r = mortar ? 74 : base + shade + grain * 24;
-        g = mortar ? 70 : base - 4 + shade + grain * 22;
-        b = mortar ? 66 : base - 12 + shade + grain * 18;
-        rough = mortar ? 0.96 : 0.72 + (1 - grain) * 0.16;
+        const shade = (hash2(cellId, row, 101) - 0.5) * 30;
+        const grain = fbmTile(u, v, 16, 4, 131);
+        const moss = mortar && fbmTile(u, v, 6, 2, 149) > 0.62 ? 1 : 0;
+        h = mortar ? 0.08 : 0.72 + bevel + grain * 0.28;
+        const base = kind === 'castle' ? 136 : 150;
+        r = mortar ? (moss ? 62 : 70) : base + shade + grain * 24;
+        g = mortar ? (moss ? 86 : 68) : base - 3 + shade + grain * 22;
+        b = mortar ? (moss ? 48 : 64) : base - 10 + shade + grain * 18;
+        rough = mortar ? 0.96 : 0.68 + (1 - grain) * 0.2;
       } else if (kind === 'wall') {
-        const rows = 6;
-        const cols = 3;
+        const rows = 8;
+        const cols = 4;
         const row = Math.floor(v * rows);
         const off = (row % 2) * 0.5;
         const gx = (u * cols + off) % 1;
         const gy = (v * rows) % 1;
-        const mortar = gx < 0.055 || gx > 0.945 || gy < 0.085 || gy > 0.915 ? 1 : 0;
-        const bevel = !mortar && (gx < 0.1 || gx > 0.9 || gy < 0.14 || gy > 0.86) ? -0.14 : 0;
+        const mortar = gx < 0.05 || gx > 0.95 || gy < 0.08 || gy > 0.92 ? 1 : 0;
+        const bevel = !mortar && (gx < 0.1 || gx > 0.9 || gy < 0.14 || gy > 0.86) ? -0.16 : 0;
         const cid = Math.floor(u * cols + off) * 23 + row * 41;
         const tone = (hash2(cid, row, 151) - 0.5) * 34;
         const warmth = hash2(cid, row, 163) * 18;
-        const grain = fbmTile(u, v, 10, 3, 173);
-        h = mortar ? 0.06 : 0.76 + bevel + grain * 0.24;
-        r = mortar ? 72 : 164 + tone + warmth + grain * 22;
-        g = mortar ? 66 : 150 + tone + warmth * 0.65 + grain * 20;
-        b = mortar ? 58 : 130 + tone + grain * 16;
-        rough = mortar ? 0.96 : 0.72 + (1 - grain) * 0.16;
+        const grain = fbmTile(u, v, 14, 4, 173);
+        h = mortar ? 0.05 : 0.78 + bevel + grain * 0.22;
+        r = mortar ? 68 : 162 + tone + warmth + grain * 24;
+        g = mortar ? 63 : 148 + tone + warmth * 0.65 + grain * 22;
+        b = mortar ? 56 : 128 + tone + grain * 18;
+        rough = mortar ? 0.96 : 0.7 + (1 - grain) * 0.18;
       } else if (kind === 'rock') {
-        const strata = Math.sin((v * 7 + fbmTile(u, v, 4, 3, 211) * 1.9) * Math.PI * 2) * 0.5 + 0.5;
-        const crag = fbmTile(u, v, 8, 4, 227);
-        const crack = Math.abs(fbmTile(u * 1.3, v * 1.3, 12, 3, 239) - 0.5) < 0.055 ? -0.32 : 0;
+        const strata = Math.sin((v * 9 + fbmTile(u, v, 5, 4, 211) * 2.2) * Math.PI * 2) * 0.5 + 0.5;
+        const crag = fbmTile(u, v, 10, 4, 227);
+        const crack = Math.abs(fbmTile(u * 1.4, v * 1.4, 16, 3, 239) - 0.5) < 0.048 ? -0.36 : 0;
         h = Math.max(0, strata * 0.48 + crag * 0.52 + crack);
-        r = 68 + crag * 42 + strata * 18 + crack * 55;
-        g = 72 + crag * 40 + strata * 17 + crack * 55;
-        b = 76 + crag * 38 + strata * 16 + crack * 50;
-        rough = 0.9 - strata * 0.14;
+        r = 66 + crag * 44 + strata * 20 + crack * 58;
+        g = 70 + crag * 42 + strata * 18 + crack * 58;
+        b = 75 + crag * 40 + strata * 18 + crack * 52;
+        rough = 0.88 - strata * 0.16;
       } else if (kind === 'wood') {
         const planks = 6;
         const py = (v * planks) % 1;
-        const seam = py < 0.06 || py > 0.94 ? 1 : 0;
-        const grain = fbmTile(u * 0.4, v * 4, 8, 3, 241);
-        h = seam ? 0.1 : 0.65 + grain * 0.35;
-        r = seam ? 54 : 118 + grain * 42;
-        g = seam ? 36 : 82 + grain * 30;
-        b = seam ? 22 : 48 + grain * 18;
-        rough = seam ? 0.95 : 0.74 + grain * 0.14;
+        const seam = py < 0.055 || py > 0.945 ? 1 : 0;
+        const grain = fbmTile(u * 0.4, v * 5, 10, 4, 241);
+        h = seam ? 0.08 : 0.66 + grain * 0.34;
+        r = seam ? 50 : 118 + grain * 44;
+        g = seam ? 34 : 82 + grain * 32;
+        b = seam ? 20 : 48 + grain * 18;
+        rough = seam ? 0.95 : 0.72 + grain * 0.16;
       } else if (kind === 'roof') {
-        const rows = 8;
-        const cols = 6;
+        const rows = 10;
+        const cols = 8;
         const row = Math.floor(v * rows);
         const gx = (u * cols + (row % 2) * 0.5) % 1;
         const gy = (v * rows) % 1;
         const arch = Math.sin(gx * Math.PI);
         const edge = gy < 0.12 ? 0.25 : 1;
-        const grain = fbmTile(u, v, 8, 2, 269);
+        const grain = fbmTile(u, v, 10, 3, 269);
         h = arch * 0.6 * edge + (1 - gy) * 0.4;
-        r = 148 + arch * 36 * edge + grain * 20;
-        g = 62 + arch * 18 * edge + grain * 12;
-        b = 46 + arch * 12 * edge + grain * 10;
-        rough = 0.68 + (1 - arch) * 0.2;
+        r = 148 + arch * 38 * edge + grain * 20;
+        g = 62 + arch * 20 * edge + grain * 12;
+        b = 46 + arch * 14 * edge + grain * 10;
+        rough = 0.66 + (1 - arch) * 0.22;
       } else if (kind === 'waterNormal') {
-        const w1 = fbmTile(u, v, 6, 4, 307);
-        const w2 = Math.sin((u * 4 + v * 3 + w1 * 1.4) * Math.PI * 2) * 0.5 + 0.5;
+        const w1 = fbmTile(u, v, 8, 4, 307);
+        const w2 = Math.sin((u * 5 + v * 4 + w1 * 1.6) * Math.PI * 2) * 0.5 + 0.5;
         h = w1 * 0.55 + w2 * 0.45;
-        r = 70;
-        g = 138;
+        r = 68;
+        g = 136;
         b = 186;
-        rough = 0.14;
+        rough = 0.1;
       }
 
       hField[idx] = h;

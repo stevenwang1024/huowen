@@ -1,0 +1,46 @@
+{
+  "project": "残冬之剑 (Sword of Lingering Winter)",
+  "apiVersion": "meshy-openapi-v2",
+  "updatedAt": "2026-12-20T18:30:20.776Z",
+  "units": {
+    "serena": {
+      "unitId": "serena",
+      "status": "completed",
+      "error": "Meshy API POST /openapi/v2/image-to-3d failed (400): ai_model meshy-5 has been retired; use meshy-6-lite",
+      "updatedAt": "2026-12-20T18:29:40.175Z",
+      "imageTo3dTaskId": "01a294b6-1ee0-71df-95e0-38ff619f2dbe",
+      "imageTo3dPollUrl": "/openapi/v1/image-to-3d/01a294b6-1ee0-71df-95e0-38ff619f2dbe",
+      "riggingTaskId": "01a294b7-355e-7221-9b2b-d8635ef38d06",
+      "riggingPollUrl": "/openapi/v1/rigging/01a294b7-355e-7221-9b2b-d8635ef38d06",
+      "basicAnimations": [
+        "walking_glb_url",
+        "walking_fbx_url",
+        "walking_armature_glb_url",
+        "running_glb_url",
+        "running_fbx_url",
+        "running_armature_glb_url"
+      ],
+      "output": "public/assets/models/units/serena.glb",
+      "bytes": 8705776
+    },
+    "grunwald": {
+      "unitId": "grunwald",
+      "status": "completed",
+      "imageTo3dTaskId": "01a294b6-5d5d-761d-b931-b7d8d7b5f6bc",
+      "imageTo3dPollUrl": "/openapi/v1/image-to-3d/01a294b6-5d5d-761d-b931-b7d8d7b5f6bc",
+      "updatedAt": "2026-12-20T18:30:00.547Z",
+      "riggingTaskId": "01a294b7-856e-723f-a23c-af2e0e9cba8b",
+      "riggingPollUrl": "/openapi/v1/rigging/01a294b7-856e-723f-a23c-af2e0e9cba8b",
+      "basicAnimations": [
+        "walking_glb_url",
+        "walking_fbx_url",
+        "walking_armature_glb_url",
+        "running_glb_url",
+        "running_fbx_url",
+        "running_armature_glb_url"
+      ],
+      "output": "public/assets/models/units/grunwald.glb",
+      "bytes": 10041068
+    }
+  }
+}
