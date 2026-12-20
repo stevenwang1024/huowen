@@ -53,6 +53,7 @@ import { MUS } from '../audio/bgm.js';
 import { FX, fx, burst, motes, shake, flashScr } from '../render3d/fx2d.js';
 import { paintTerrain2D } from '../render3d/renderer2d.js';
 import { G3, reset3D, init3D } from '../render3d/renderer3d.js';
+import { getDuelArena3D } from '../render3d/duelArena3d.js';
 import { preloadUnitModels } from '../render3d/character3d.js';
 import { IMG, sprite, portrait, clearArt, clearAllArtCache, scache } from '../ui/assets.js';
 import {
@@ -1036,7 +1037,85 @@ export async function fight(a, d, aw) {
   if (fa.x2) seq.push([a, d, fa]);
   else if (fd && fd.x2) seq.push([d, a, fd]);
 
-  // Enter Fire Emblem signature 3D Combat Close-Up Camera!
+  // Use Independent Open 3D Duel Arena in 3D standard animation mode (zero map tree/bystander blocking!)
+  const useArena = ctxState.use3D && G3.ok && ctxState.AF >= 0.8;
+  const arena = useArena ? getDuelArena3D() : null;
+  const allyUnit = a.team === 'p' ? a : d;
+  const enemyUnit = a.team === 'p' ? d : a;
+
+  if (arena) {
+    const tileCh = ctxState.MAP[d.y] ? ctxState.MAP[d.y][d.x] : '.';
+    await arena.open(allyUnit, enemyUnit, (ctxState.CH && ctxState.CH.theme) || 'grass', tileCh);
+    cbSet(a, d, fa, fd);
+    await wait(320);
+
+    const st = { hits: {}, log: [] };
+    for (const [x, y, f] of seq) {
+      if (x.hp <= 0 || y.hp <= 0) break;
+      const w = f.w;
+      const hexCol = x.prom ? 0xffe696 : W_HEX[w.t] || 0xffffff;
+      const hit = (Math.random() * 100 + Math.random() * 100) / 2 < f.hit;
+      const cr = hit && Math.random() * 100 < f.crit;
+      const sg = hit && sigOf(x, w);
+      const sig = sg && (cr || Math.random() * 100 < clamp(10 + Math.floor(x.dex / 2), 0, 40));
+
+      if (!arena.skipped) {
+        if (sig) await critCut(x, (cr ? '必杀·' : '奥义·') + sg.n);
+        else if (cr) await critCut(x);
+      }
+
+      const dm = hit ? Math.round(f.dmg * (cr ? 3 : sig ? 1.5 : 1)) : 0;
+      await arena.playStrike({
+        attackerId: x.id,
+        weapon: w,
+        hit,
+        crit: cr,
+        sigName: sig ? sg.n : null,
+        dmg: dm,
+        hexCol,
+        onImpact: () => {
+          if (!hit) {
+            st.log.push(`${x.name.split(' ').pop()} 未命中`);
+          } else {
+            y.hp = Math.max(0, y.hp - dm);
+            st.hits[x.id] = 1;
+            st.log.push(`${x.name.split(' ').pop()}${sig ? `「${sg.n}」` : ''}${cr ? ' 必杀' : ''}造成 ${dm} 伤害`);
+            if (hasSkill(x, 'drain') && dm && x.hp < x.mhp) {
+              const h = Math.min(x.mhp - x.hp, Math.ceil(dm / 2));
+              x.hp += h;
+              st.log.push(`吸取 ${h} HP`);
+            }
+          }
+          cbSet(a, d, fa, fd);
+        },
+      });
+      if (y.hp <= 0) await arena.playDeath(y.id);
+    }
+
+    log(`${a.name} → ${d.name}：${st.log.join('，')}`);
+    await wait(320);
+    $('cb').style.display = 'none';
+    await arena.close();
+
+    const p = a.team === 'p' ? a : d;
+    const e = a.team === 'p' ? d : a;
+    for (const u of [a, d]) if (u.hp <= 0) await die(u);
+    if (S.over) return;
+    if (p.hp > 0) {
+      accrueNearbySupport(p, 8, (x1, x2, res) => {
+        floatText(x1, `羁绊 ${res.rankName} 可解锁!`, '#9fd0ff');
+        log(`✦ ${x1.name} 与 ${x2.name} 的羁绊加深（可在营地解锁 ${res.rankName} 支援）`);
+      });
+      const ld = e.lv - p.lv;
+      let xp = 1;
+      if (e.hp <= 0) xp = Math.round(Math.max(1, (31 + ld) / 3) + 20 + ld * 3 + (e.boss ? 40 : 0));
+      else if (st.hits[p.id]) xp = Math.round(Math.max(1, (31 + ld) / 3));
+      await gainExp(p, clamp(xp, 1, 100));
+    }
+    return;
+  }
+
+  // Fallback fast-mode / 2D combat on tactical map
   const cam = ctxState.use3D && G3.ok;
   if (cam) {
     G3.chars.faceUnitToward(a.id, d.x + 0.5, d.y + 0.5);

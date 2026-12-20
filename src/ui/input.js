@@ -33,7 +33,11 @@ export function bindInput({ confirm, cancel, curW, rewind, endTurn }) {
     S.cur = { x, y };
     showTer(x, y);
     const u = unitAt(x, y);
-    if (u && !['target', 'healt'].includes(S.mode)) showInfo(u);
+    if (!['target', 'healt'].includes(S.mode)) {
+      if (u) showInfo(u);
+      else if (S.sel) showInfo(S.sel);
+      else showInfo(null);
+    }
     if (S.mode === 'move' && S.reachK.has(K(x, y))) S.path = pathTo(S.reach, K(x, y));
     else if (S.mode === 'move') S.path = null;
     if (S.mode === 'target' || S.mode === 'healt') {

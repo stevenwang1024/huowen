@@ -57,10 +57,9 @@ import { story } from './vn.js';
 const $ = (id) => document.getElementById(id);
 
 /* Dedicated 3D Warm Knight's Pavilion & Stone Sanctuary Showcase Stage
- * - 34° cinematic portrait lens with graceful golden-ratio hero framing (shifted left of parchment ledger!)
- * - Silky unrestricted mouse-wheel zoom (0.85m macro hand/face close-up <-> 5.4m full-body)
- * - Left-drag 360° orbit + Right-drag vertical elevation + 4 instant camera presets
- * - Torchlit stone sanctuary arches, waving Frost Crow banners, warm cel-shaded braziers & floating dust motes
+ * - Mounted cleanly INSIDE the left 56% showcase panel so hero & dais are 100% mathematically centered!
+ * - Free 360° horizontal azimuth + free vertical polar orbit (25°–105°) via left-drag + silky wheel zoom!
+ * - Warm torchlit stone sanctuary arches, waving Frost Crow banners, cel-shaded braziers & dust motes.
  */
 class RosterStage3D {
   constructor(container) {
@@ -69,14 +68,15 @@ class RosterStage3D {
     this.raf = null;
     this.clock = new THREE.Clock();
     this.t = 0;
-    this.yaw = 0.26;
-    this.targetYaw = 0.26;
-    this.dist = 4.35;
-    this.targetDist = 4.35;
-    this.lookY = 0.94;
-    this.targetLookY = 0.94;
-    this.lookX = 0.48; // offsets hero smoothly into the golden-ratio left showcase area!
-    this.targetLookX = 0.48;
+    // Spherical orbit camera centered on (0, lookY, 0) inside the left 3D viewport!
+    this.azimuth = 0.24;
+    this.targetAzimuth = 0.24;
+    this.polar = 1.44; // ~82.5° gentle heroic eye-level framing (range: 25°..105° = 0.44..1.83 rad)
+    this.targetPolar = 1.44;
+    this.dist = 4.65;
+    this.targetDist = 4.65;
+    this.lookY = 0.90;
+    this.targetLookY = 0.90;
     this.drag = null;
     this.actorWrap = null;
     this.rig = null;
@@ -348,7 +348,7 @@ class RosterStage3D {
     this.bloom = bloom;
     this.applyLightingForStyle(getRenderStyle());
 
-    // Bind Left-drag 360° orbit, Right-drag vertical height adjustment, and SILKY Mouse Wheel Zoom!
+    // Bind Left-drag FREE 360° horizontal + vertical polar (25°–105°) orbit, Right-drag height pan, and silky wheel zoom!
     const bindTarget = document.querySelector('#roster3d .r3-left') || this.container;
     const onPointerDown = (e) => {
       if (!this.active) return;
@@ -359,20 +359,19 @@ class RosterStage3D {
     };
     const onWheel = (e) => {
       if (!this.active) return;
-      // Do not hijack scrolling inside the right-hand parchment tab list!
       if (e.target.closest && e.target.closest('.r3-right')) return;
       e.preventDefault();
       e.stopPropagation();
       const factor = Math.exp(Math.max(-160, Math.min(160, e.deltaY)) * 0.0014);
-      this.targetDist = Math.max(0.75, Math.min(5.4, this.targetDist * factor));
+      this.targetDist = Math.max(0.85, Math.min(5.8, this.targetDist * factor));
     };
 
     this.container.addEventListener('pointerdown', onPointerDown);
-    bindTarget.addEventListener('pointerdown', onPointerDown);
+    if (bindTarget !== this.container) bindTarget.addEventListener('pointerdown', onPointerDown);
     this.container.addEventListener('wheel', onWheel, { passive: false });
-    bindTarget.addEventListener('wheel', onWheel, { passive: false });
+    if (bindTarget !== this.container) bindTarget.addEventListener('wheel', onWheel, { passive: false });
     this.container.addEventListener('contextmenu', (e) => e.preventDefault());
-    bindTarget.addEventListener('contextmenu', (e) => e.preventDefault());
+    if (bindTarget !== this.container) bindTarget.addEventListener('contextmenu', (e) => e.preventDefault());
 
     window.addEventListener('pointermove', (e) => {
       if (!this.drag || !this.active) return;
@@ -381,7 +380,9 @@ class RosterStage3D {
       this.drag.x = e.clientX;
       this.drag.y = e.clientY;
       if (this.drag.btn === 0) {
-        this.targetYaw += dx * 0.011;
+        // Free 360° horizontal orbit + vertical polar elevation (25°..105° = 0.436..1.833 rad)!
+        this.targetAzimuth -= dx * 0.011;
+        this.targetPolar = Math.max(0.436, Math.min(1.833, this.targetPolar - dy * 0.0085));
       } else if (this.drag.btn === 2) {
         this.targetLookY = Math.max(0.42, Math.min(1.68, this.targetLookY + dy * 0.0045));
       }
@@ -466,48 +467,30 @@ class RosterStage3D {
 
   setCameraPreset(preset) {
     if (preset === 'full') {
-      this.targetDist = 4.35;
-      this.targetLookY = 0.94;
-      this.targetLookX = 0.48;
-      this.targetYaw = 0.26;
+      this.targetDist = 4.65;
+      this.targetLookY = 0.90;
+      this.targetAzimuth = 0.24;
+      this.targetPolar = 1.44;
     } else if (preset === 'half') {
-      this.targetDist = 2.35;
+      this.targetDist = 2.4;
       this.targetLookY = 1.24;
-      this.targetLookX = 0.34;
-      this.targetYaw = 0.22;
+      this.targetAzimuth = 0.2;
+      this.targetPolar = 1.46;
     } else if (preset === 'face') {
-      this.targetDist = 1.36;
+      this.targetDist = 1.38;
       this.targetLookY = 1.5;
-      this.targetLookX = 0.22;
-      this.targetYaw = 0.16;
+      this.targetAzimuth = 0.14;
+      this.targetPolar = 1.48;
     } else if (preset === 'grip') {
       this.focusRightHandGrip();
     }
   }
 
   focusRightHandGrip() {
-    // Positive yaw (+0.40) turns character's RIGHT hand (-X side) directly toward the camera!
-    this.targetYaw = 0.42;
+    this.targetAzimuth = -0.38;
+    this.targetPolar = 1.48;
     this.targetDist = 1.05;
     this.targetLookY = 0.94;
-    this.targetLookX = 0.04;
-    if (this.actorWrap && this.rig && this.rig.glbRoot) {
-      const prevYaw = this.actorWrap.rotation.y;
-      this.actorWrap.rotation.y = this.targetYaw;
-      this.actorWrap.updateMatrixWorld(true);
-      const sock = WeaponAttachmentSystem.findRightHandSocket(this.rig.glbRoot);
-      if (sock) {
-        const wp = new THREE.Vector3();
-        sock.getWorldPosition(wp);
-        // Place the curled 5-finger right-hand sword grip dead-center in the left 56% showcase panel (NDC x ≈ -0.42)
-        const aspect = this.cam ? this.cam.aspect : 1.6;
-        const halfW = this.targetDist * Math.tan((34 * Math.PI) / 360) * aspect;
-        this.targetLookX = wp.x + halfW * 0.42;
-        this.targetLookY = Math.max(0.62, Math.min(1.45, wp.y - 0.02));
-      }
-      this.actorWrap.rotation.y = prevYaw;
-      this.actorWrap.updateMatrixWorld(true);
-    }
   }
 
   setZoomPreset(z) {
@@ -516,7 +499,7 @@ class RosterStage3D {
 
   resize() {
     if (!this.R || !this.container) return;
-    const w = Math.max(1, this.container.clientWidth || 960);
+    const w = Math.max(1, this.container.clientWidth || 720);
     const h = Math.max(1, this.container.clientHeight || 640);
     this.R.setSize(w, h, false);
     this.composer.setSize(w, h);
@@ -538,18 +521,22 @@ class RosterStage3D {
       this.t += dt;
 
       const damp = 1 - Math.exp(-8.5 * dt);
-      this.yaw += (this.targetYaw - this.yaw) * damp;
+      this.azimuth += (this.targetAzimuth - this.azimuth) * damp;
+      this.polar += (this.targetPolar - this.polar) * damp;
       this.dist += (this.targetDist - this.dist) * damp;
       this.lookY += (this.targetLookY - this.lookY) * damp;
-      this.lookX += (this.targetLookX - this.lookX) * damp;
 
-      // Smooth cinematic portrait camera tracking
-      const camY = this.lookY + 0.16 * (this.dist / 4.35);
-      this.cam.position.set(this.lookX, camY, this.dist);
-      this.cam.lookAt(this.lookX, this.lookY, 0);
+      // Exact spherical 3D orbit strictly centered on (0, lookY, 0) in the left 3D viewport!
+      const sinP = Math.sin(this.polar);
+      const cosP = Math.cos(this.polar);
+      const cx = Math.sin(this.azimuth) * sinP * this.dist;
+      const cy = Math.max(0.18, this.lookY + cosP * this.dist);
+      const cz = Math.cos(this.azimuth) * sinP * this.dist;
+      this.cam.position.set(cx, cy, cz);
+      this.cam.lookAt(0, this.lookY, 0);
 
       if (this.actorWrap && this.rig) {
-        this.actorWrap.rotation.y = this.yaw;
+        this.actorWrap.rotation.y = 0;
         if (this.animState !== 'idle') {
           this.animT += dt;
           if (this.animT >= this.animDur) {
@@ -672,7 +659,7 @@ function renderPanel(playFlourish = false) {
     `;
   }
 
-  // Right Panel: Classical Fire Emblem Diamond Portrait Medallion Strip
+  // Right Panel: Classical Fire Emblem Diamond Portrait Medallion Strip (face 100% centered, independent outer weapon badge!)
   const strip = $('r3RosterStrip');
   if (strip) {
     strip.innerHTML = us
@@ -681,7 +668,7 @@ function renderPanel(playFlourish = false) {
         const vw = WP[getEquippedWeaponId(v)] || WP.iron_sword;
         return `<button class="r3-av ${i === selIdx ? 'sel' : ''}" data-r3-unit="${i}">
           <div class="r3-dia-wrap">
-            <div class="r3-dia"><canvas width="92" height="112" data-r3-p="${i}"></canvas></div>
+            <div class="r3-dia"><canvas width="128" height="128" data-r3-p="${i}"></canvas></div>
             <i class="r3-av-wp" style="background:${WT[vw.t][1]}">${WT[vw.t][0]}</i>
           </div>
           <span>${esc(v.name)}${hasSup ? '<b>✦</b>' : ''}</span>
@@ -690,7 +677,18 @@ function renderPanel(playFlourish = false) {
       })
       .join('');
     strip.querySelectorAll('canvas[data-r3-p]').forEach((cv) => {
-      cv.getContext('2d').drawImage(portrait(us[+cv.dataset.r3P]), 0, 0, 92, 112);
+      const img = portrait(us[+cv.dataset.r3P]);
+      const g = cv.getContext('2d');
+      g.clearRect(0, 0, 128, 128);
+      if (img && img.width && img.height) {
+        // Object-fit: cover centered strictly on face (50% X, 22% Y) so every face sits dead-center in the diamond!
+        const sw = img.width;
+        const sh = img.height;
+        const crop = Math.min(sw, sh) * 0.72;
+        const sx = (sw - crop) * 0.5;
+        const sy = Math.max(0, Math.min(sh - crop, sh * 0.08));
+        g.drawImage(img, sx, sy, crop, crop, 0, 0, 128, 128);
+      }
     });
   }
 

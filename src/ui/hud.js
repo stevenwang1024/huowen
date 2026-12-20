@@ -14,10 +14,22 @@ const $ = (id) => document.getElementById(id);
 
 export const ico = (t) => `<span class="ico" style="background:${WT[t][1]}">${WT[t][0]}</span>`;
 
+let toastTimer = null;
 export function log(s) {
-  const p = document.createElement('p');
-  p.textContent = s;
-  $('log').prepend(p);
+  const el = $('log');
+  if (el) {
+    const p = document.createElement('p');
+    p.textContent = s;
+    el.prepend(p);
+  }
+  // Lightweight floating single-line combat toast that auto-fades after 3s
+  const toast = $('logToast');
+  if (toast && s) {
+    toast.textContent = s;
+    toast.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 3200);
+  }
 }
 
 export function objText() {
@@ -62,7 +74,20 @@ export function objText() {
 export function syncHud() {
   const S = ctxState.S;
   if (!S) return;
-  $('obj').innerHTML = objText();
+  if ($('obj')) $('obj').innerHTML = objText();
+  if ($('objShort') && ctxState.CH) {
+    const w = ctxState.CH.win;
+    const b = S.units.find((u) => u.boss);
+    const bn = b ? b.name.split(' ').pop() : '敌将';
+    $('objShort').textContent =
+      w.t === 'rout'
+        ? '胜利：击败全部敌军'
+        : w.t === 'boss'
+          ? `胜利：击败 ${bn}`
+          : w.t === 'seize'
+            ? '胜利：压制王座'
+            : `胜利：坚守 ${Math.max(0, w.n - S.turn + 1)} 回合`;
+  }
   $('tn').textContent = S.turn;
   $('ph').textContent = S.phase === 'player' ? '我军' : '敌军';
   $('pc').textContent = S.pulse;
@@ -77,30 +102,56 @@ export function unitExpr(u, combat = false) {
   return combat ? 'angry' : 'normal';
 }
 
+let lastTerText = '地形：—';
 export function showInfo(u) {
   const el = $('info');
-  if (!u) return;
+  if (!el) return;
+  if (!u) {
+    el.classList.remove('show');
+    return;
+  }
   const expr = unitExpr(u, false);
+  const wList = wps(u);
+  const eqW = wList[0];
+  const up = eqW && u.wup ? u.wup[eqW.id] || 0 : 0;
   const passives = (u.bossPassives || []).map((p) => `<span class="chip boss-sk" title="${esc(p.d)}">◆${esc(p.n)}</span>`).join('');
-  el.innerHTML = `<div class="uc"><canvas width="200" height="246"></canvas><div><div class="nm">${esc(u.name)}</div><div class="cls">${esc(cn(u))} · Lv ${u.lv}${u.team === 'p' ? ` · EXP ${u.exp}` : ''}</div>
-  <div class="hpb ${u.team === 'e' ? 'e' : ''}"><i style="width:${(100 * u.hp) / u.mhp}%"></i></div><div><b>HP ${u.hp}</b> / ${u.mhp}${expr === 'hurt' ? ' <span class="dis">危急</span>' : ''}</div></div></div>
-  <div class="stats">${['str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'mov']
-    .map((k) => `<div><span>${SN[k]}</span><b>${u[k]}</b></div>`)
+  el.innerHTML = `<div class="uf-top">
+    <div class="uf-dia ${u.team}"><canvas width="128" height="128"></canvas></div>
+    <div class="uf-meta">
+      <div class="uf-nm">${esc(u.name)} <small>Lv.${u.lv}</small></div>
+      <div class="uf-cls">${esc(cn(u))}${u.team === 'p' ? ` · EXP ${u.exp}` : ''}</div>
+      <div class="uf-hp-row">
+        <div class="hpb ${u.team === 'e' ? 'e' : ''}"><i style="width:${(100 * u.hp) / u.mhp}%"></i></div>
+        <b>${u.hp}/${u.mhp}</b>
+      </div>
+    </div>
+  </div>
+  <div class="uf-stats">${['str', 'mag', 'dex', 'spd', 'def', 'res', 'mov']
+    .map((k) => `<span><i>${SN[k]}</i><b>${u[k]}</b></span>`)
     .join('')}</div>
-  <div class="wl">${wps(u)
-    .map((w) => {
-      const up = (u.wup && u.wup[w.id]) || 0;
-      return `<span class="chip">${ico(w.t)}${esc(w.n)}${up ? '+' + up : ''}${w.mt ? ` 威${w.mt + up}` : ''}</span>`;
-    })
-    .join('')}${[...new Set([...(u.eq || []), ...(PCLS[u.cls] && PCLS[u.cls].sk ? [PCLS[u.cls].sk] : [])])]
-    .map((k) => `<span class="chip sk" title="${SKILLS[k].d}（${SKILLS[k].u}）">★${SKILLS[k].n}</span>`)
-    .join('')}${passives}${u.vul ? `<span class="chip">伤药 ×${u.vul}</span>` : ''}</div>`;
-  el.querySelector('canvas').getContext('2d').drawImage(portrait(u, false, expr), 0, 0, 200, 246);
+  <div class="uf-foot">
+    ${eqW ? `<span class="uf-wp">${ico(eqW.t)}${esc(eqW.n)}${up ? '+' + up : ''}</span>` : ''}
+    ${passives}
+    <span class="uf-ter">${esc(lastTerText)}</span>
+  </div>`;
+  const cv = el.querySelector('canvas');
+  const img = portrait(u, false, expr);
+  if (cv && img && img.width && img.height) {
+    const g = cv.getContext('2d');
+    const crop = Math.min(img.width, img.height) * 0.72;
+    const sx = (img.width - crop) * 0.5;
+    const sy = Math.max(0, Math.min(img.height - crop, img.height * 0.08));
+    g.drawImage(img, sx, sy, crop, crop, 0, 0, 128, 128);
+  }
+  el.classList.add('show');
 }
 
 export function showTer(x, y) {
   const t = terAt(x, y);
-  $('ter').textContent = `地形：${t.n}　回避 +${t.avo}　防御 +${t.def}${t.heal ? '　回合开始回复 ' + Math.round(t.heal * 100) + '%' : ''}`;
+  lastTerText = `${t.n} · 避+${t.avo} 防+${t.def}${t.heal ? ' 回' + Math.round(t.heal * 100) + '%' : ''}`;
+  if ($('ter')) $('ter').textContent = `地形：${lastTerText}`;
+  const ft = document.querySelector('#info .uf-ter');
+  if (ft) ft.textContent = lastTerText;
 }
 
 export function hideAll() {
@@ -177,8 +228,8 @@ export function showForecastUI(curWFn) {
       <div class="fe-fc-banner p"><span>${esc(u.name)}</span></div>
       <div class="fe-fc-strip">${ico('staff')} <span>回复杖 · 圣光疗愈</span></div>
       <div class="fe-fc-duel">
-        <div class="fe-fc-dia p"><canvas width="110" height="136" data-u="${u.id}" data-e="happy"></canvas></div>
-        <div class="fe-fc-dia g"><canvas width="110" height="136" data-u="${t.id}" data-e="${unitExpr(t, false)}"></canvas></div>
+        <div class="fe-fc-dia p"><canvas width="128" height="128" data-u="${u.id}" data-e="happy"></canvas></div>
+        <div class="fe-fc-dia g"><canvas width="128" height="128" data-u="${t.id}" data-e="${unitExpr(t, false)}"></canvas></div>
       </div>
       <div class="fe-fc-hpbar">
         <span class="fe-hp-num">${u.hp}</span>
@@ -221,11 +272,11 @@ export function showForecastUI(curWFn) {
       </div>
       <div class="fe-fc-duel">
         <div class="fe-fc-side">
-          <div class="fe-fc-dia p"><canvas width="110" height="136" data-u="${u.id}" data-e="${unitExpr(u, true)}"></canvas></div>
+          <div class="fe-fc-dia p"><canvas width="128" height="128" data-u="${u.id}" data-e="${unitExpr(u, true)}"></canvas></div>
           <div class="fe-fc-after ${aAfter === 0 ? 'ko' : ''}">${aAfter}</div>
         </div>
         <div class="fe-fc-side">
-          <div class="fe-fc-dia e"><canvas width="110" height="136" data-u="${t.id}" data-e="${unitExpr(t, true)}"></canvas></div>
+          <div class="fe-fc-dia e"><canvas width="128" height="128" data-u="${t.id}" data-e="${unitExpr(t, true)}"></canvas></div>
           <div class="fe-fc-after ${dAfter === 0 ? 'ko' : ''}">${dAfter}</div>
         </div>
       </div>
@@ -276,7 +327,17 @@ export function showForecastUI(curWFn) {
   }
   for (const c of fc.querySelectorAll('canvas[data-u]')) {
     const cu = ctxState.S.units.find((v) => v.id === c.dataset.u);
-    if (cu) c.getContext('2d').drawImage(portrait(cu, false, c.dataset.e || 'normal'), 0, 0, 110, 136);
+    if (cu) {
+      const img = portrait(cu, false, c.dataset.e || 'normal');
+      if (img && img.width && img.height) {
+        const g = c.getContext('2d');
+        g.clearRect(0, 0, c.width, c.height);
+        const crop = Math.min(img.width, img.height) * 0.72;
+        const sx = (img.width - crop) * 0.5;
+        const sy = Math.max(0, Math.min(img.height - crop, img.height * 0.08));
+        g.drawImage(img, sx, sy, crop, crop, 0, 0, c.width, c.height);
+      }
+    }
   }
   const p = tilePos(t.x, t.y);
   fc.style.display = 'block';

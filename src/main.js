@@ -42,6 +42,7 @@ import {
 import { bindInput } from './ui/input.js';
 import { paintTerrain2D, draw2D, terrCanvas } from './render3d/renderer2d.js';
 import { HAS3D, G3, init3D, draw3D, resetCamera3D } from './render3d/renderer3d.js';
+import { getDuelArena3D } from './render3d/duelArena3d.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -50,7 +51,7 @@ function setView() {
   if (G3.ok) {
     G3.el.style.display = G3.hud.style.display = ctxState.use3D ? 'block' : 'none';
   }
-  $('bView').textContent = ctxState.use3D ? '3D 视角' : '2D 视角';
+  $('bView').textContent = ctxState.use3D ? '🎥 3D 视角' : '🎥 2D 视角';
   $('bRot').disabled = !ctxState.use3D;
   $('bView').disabled = !HAS3D;
 }
@@ -165,9 +166,21 @@ $('bRot').onclick = () => {
 };
 setView();
 
-$('bBgm').textContent = 'BGM：' + (MUS.on ? '开' : '关');
+if ($('bSysMenu') && $('sysMenuPop')) {
+  $('bSysMenu').onclick = (e) => {
+    e.stopPropagation();
+    $('sysMenuPop').classList.toggle('open');
+  };
+  document.addEventListener('click', (e) => {
+    if ($('sysMenuPop') && !e.target.closest('#hudTopRight')) {
+      $('sysMenuPop').classList.remove('open');
+    }
+  });
+}
+
+$('bBgm').textContent = '🎵 BGM：' + (MUS.on ? '开' : '关');
 $('bBgm').onclick = () => {
-  $('bBgm').textContent = 'BGM：' + (MUS.toggle() ? '开' : '关');
+  $('bBgm').textContent = '🎵 BGM：' + (MUS.toggle() ? '开' : '关');
 };
 document.addEventListener(
   'pointerdown',
@@ -177,7 +190,7 @@ document.addEventListener(
   { once: true }
 );
 $('bSnd').onclick = () => {
-  $('bSnd').textContent = '音效：' + (toggleSfx() ? '开' : '关');
+  $('bSnd').textContent = '🔊 音效：' + (toggleSfx() ? '开' : '关');
 };
 
 $('pDiff').onclick = (e) => {
@@ -211,7 +224,7 @@ $('bTitle').onclick = toTitle;
 $('bMenu').onclick = toTitle;
 $('bSpd').onclick = () => {
   ctxState.AF = ctxState.AF === 1 ? 0.55 : 1;
-  $('bSpd').textContent = '动画：' + (ctxState.AF === 1 ? '标准' : '快速');
+  $('bSpd').textContent = '⚔ 动画：' + (ctxState.AF === 1 ? '标准' : '快速');
 };
 $('bStart').onclick = () => {
   if (ctxState.PROG > 0) enterWorldMap(`node_ch${ctxState.SELCH}`);
@@ -245,6 +258,7 @@ window.HW = {
     getCutsceneStage,
     getWorldMapInstance,
     getRosterStage,
+    getDuelArena3D,
     previewNamedActorInRoster,
     getRenderStyle,
     setRenderStyle: (s) => {

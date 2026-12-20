@@ -52,12 +52,13 @@ export class Cutscene3DStage {
     this.stageGen = 0;
     this.actors = { L: null, R: null };
     this.activeSlot = null;
-    this.shotMode = 'two_shot';
+    this.shotMode = 'master';
     this.shotIndex = 0;
-    this.camPos = new THREE.Vector3(0, 1.38, 3.35);
-    this.camLook = new THREE.Vector3(0, 1.18, 0);
-    this.targetCamPos = new THREE.Vector3(0, 1.38, 3.35);
-    this.targetCamLook = new THREE.Vector3(0, 1.18, 0);
+    this.dramaPulse = 0;
+    this.camPos = new THREE.Vector3(0, 1.46, 5.45);
+    this.camLook = new THREE.Vector3(0, 1.12, 0);
+    this.targetCamPos = new THREE.Vector3(0, 1.46, 5.45);
+    this.targetCamLook = new THREE.Vector3(0, 1.12, 0);
     this.clock = new THREE.Clock();
     this.t = 0;
     this.envHandle = null;
@@ -410,10 +411,11 @@ export class Cutscene3DStage {
       if (existing) this.scene.remove(existing.wrap);
       const desc = resolveActorDescriptor(name);
       const wrap = new THREE.Group();
-      const baseX = slot === 'L' ? -0.9 : 0.9;
+      // Spacious Fire Emblem: Three Houses dialogue spacing (~3.3 units apart — zero face-to-face crowding!)
+      const baseX = slot === 'L' ? -1.62 : 1.62;
       const baseZ = 0.0;
       wrap.position.set(baseX, 0, baseZ);
-      wrap.rotation.y = slot === 'L' ? Math.PI * 0.34 : -Math.PI * 0.34;
+      wrap.rotation.y = slot === 'L' ? Math.PI * 0.24 : -Math.PI * 0.24;
 
       const rig = buildRealisticHumanoid3D(desc, { dismounted: true });
       wrap.add(rig.root);
@@ -444,37 +446,28 @@ export class Cutscene3DStage {
       act.animT = 0;
     }
 
-    this.shotIndex++;
+    // Calm, steady dignified medium-wide master shot (ZERO dizzying line-by-line camera cuts!)
+    // Only shifts subtly by ±0.18m toward the speaking character so both heroes & scenery stay serenely composed!
     const hasBoth = !!(this.actors.L && this.actors.R);
     if (!hasBoth) {
-      this._updateShot(slot === 'L' ? 'closeup_L' : 'closeup_R');
-    } else if (expr === 'angry' || expr === 'surprised' || expr === 'hurt') {
-      this._updateShot(slot === 'L' ? 'closeup_L' : 'closeup_R');
-    } else if (this.shotIndex % 3 === 1) {
-      this._updateShot('two_shot');
+      const sx = slot === 'L' ? -0.95 : 0.95;
+      this.targetCamPos.set(sx * 0.45, 1.46, 5.15);
+      this.targetCamLook.set(sx * 0.68, 1.14, 0.0);
     } else {
-      this._updateShot(slot === 'L' ? 'ots_L' : 'ots_R');
+      const biasX = slot === 'L' ? -0.22 : 0.22;
+      this.targetCamPos.set(biasX, 1.48, 5.55);
+      this.targetCamLook.set(biasX * 0.65, 1.12, 0.0);
     }
+  }
+
+  triggerDramaPulse() {
+    this.dramaPulse = 1.0;
   }
 
   _updateShot(mode) {
     this.shotMode = mode;
-    if (mode === 'two_shot') {
-      this.targetCamPos.set(0, 1.38, 3.38);
-      this.targetCamLook.set(0, 1.18, 0.0);
-    } else if (mode === 'ots_L') {
-      this.targetCamPos.set(1.62, 1.56, 2.38);
-      this.targetCamLook.set(-0.78, 1.38, -0.05);
-    } else if (mode === 'ots_R') {
-      this.targetCamPos.set(-1.62, 1.56, 2.38);
-      this.targetCamLook.set(0.78, 1.38, -0.05);
-    } else if (mode === 'closeup_L') {
-      this.targetCamPos.set(-0.18, 1.54, 2.22);
-      this.targetCamLook.set(-0.9, 1.44, 0.0);
-    } else if (mode === 'closeup_R') {
-      this.targetCamPos.set(0.18, 1.54, 2.22);
-      this.targetCamLook.set(0.9, 1.44, 0.0);
-    }
+    this.targetCamPos.set(0, 1.48, 5.55);
+    this.targetCamLook.set(0, 1.12, 0.0);
   }
 
   start() {
@@ -488,12 +481,15 @@ export class Cutscene3DStage {
       const dt = Math.min(0.05, this.clock.getDelta() || 0.016);
       this.t += dt;
 
-      this.camPos.lerp(this.targetCamPos, Math.min(1, dt * 4.5));
-      this.camLook.lerp(this.targetCamLook, Math.min(1, dt * 5.0));
+      if (this.dramaPulse > 0) this.dramaPulse = Math.max(0, this.dramaPulse - dt * 0.85);
+      const dramaPush = Math.sin(this.dramaPulse * Math.PI) * 0.48;
+
+      this.camPos.lerp(this.targetCamPos, Math.min(1, dt * 2.4));
+      this.camLook.lerp(this.targetCamLook, Math.min(1, dt * 2.8));
       this.cam.position.set(
-        this.camPos.x + Math.sin(this.t * 0.65) * 0.03,
-        this.camPos.y + Math.cos(this.t * 0.5) * 0.018,
-        this.camPos.z
+        this.camPos.x + Math.sin(this.t * 0.42) * 0.035,
+        this.camPos.y + Math.cos(this.t * 0.35) * 0.016,
+        this.camPos.z - dramaPush
       );
       this.cam.lookAt(this.camLook);
 

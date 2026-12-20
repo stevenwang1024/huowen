@@ -133,7 +133,7 @@ function drawUnitDiamondBadges(hg) {
     const wx = (u.rx ?? u.x) + 0.5 + (u.ox || 0) / TS;
     const wz = (u.ry ?? u.y) + 0.5 + (u.oy || 0) / TS;
     const wy = Math.max(0, H(wx, wz)) + (u.hop || 0) / TS;
-    const headY = wy + (u.boss ? 1.56 : 1.44);
+    const headY = wy + (u.boss ? 1.04 : 0.94);
     const p = proj3D(wx, headY, wz);
     if (!p) continue;
     if (p.x < -40 || p.x > G3.w + 40 || p.y < -40 || p.y > G3.h + 40) continue;
@@ -143,10 +143,11 @@ function drawUnitDiamondBadges(hg) {
   items.sort((a, b) => b.camD - a.camD);
 
   for (const { u, p, camD } of items) {
-    const scale = clamp(18 / Math.max(8, camD), 0.72, 1.15);
-    const half = Math.round(18 * scale); // diamond half-diagonal (~36px tall at default distance)
+    // Sleek Fire Emblem: Three Houses diamond proportion (matches 2:21 PM ref!)
+    const scale = clamp(16.5 / Math.max(8, camD), 0.68, 1.08);
+    const half = Math.round(13.5 * scale);
     const cx = p.x;
-    const cy = p.y - half * 0.78;
+    const cy = p.y - half * 0.85;
     const isAlly = u.team === 'p';
     const isSel = S.sel && S.sel.id === u.id;
     const isGrey = u.done && isAlly && S.phase === 'player';
@@ -192,11 +193,15 @@ function drawUnitDiamondBadges(hg) {
     hg.clip();
 
     const img = portrait(u, false, u.hp / u.mhp < 0.3 ? 'hurt' : 'normal');
-    if (img) {
-      const pw = half * 2.15;
-      const ph = pw * (img.height / Math.max(1, img.width));
-      // Frame the face cleanly inside the diamond
-      hg.drawImage(img, cx - pw * 0.5, cy - ph * 0.38, pw, ph);
+    if (img && img.width && img.height) {
+      // Exact centered face crop (50% X, 18% Y) so EVERY unit's face sits dead-center inside the diamond!
+      const sw = img.width;
+      const sh = img.height;
+      const crop = Math.min(sw, sh) * 0.72;
+      const sx = (sw - crop) * 0.5;
+      const sy = Math.max(0, Math.min(sh - crop, sh * 0.08));
+      const dSize = half * 2.04;
+      hg.drawImage(img, sx, sy, crop, crop, cx - dSize * 0.5, cy - dSize * 0.5, dSize, dSize);
     }
     hg.restore();
 
@@ -208,17 +213,17 @@ function drawUnitDiamondBadges(hg) {
     hg.lineTo(cx - half, cy);
     hg.closePath();
     hg.strokeStyle = isSel ? '#fff4b8' : u.boss ? '#ffd974' : isAlly ? '#a2d0ff' : '#ff988e';
-    hg.lineWidth = isSel ? 2.2 : 1.5;
+    hg.lineWidth = isSel ? 2.0 : 1.4;
     hg.stroke();
 
-    // Top-left weapon type square badge (signature FE3H touch!)
+    // Independent top-left weapon type square badge positioned strictly OUTSIDE the diamond edge!
     const eqId = getEquippedWeaponId(u);
     const wObj = WP[eqId] || WP.iron_sword;
     const wType = (wObj && wObj.t) || 'sword';
     const wCol = (WT[wType] && WT[wType][1]) || '#5a6678';
-    const bSz = Math.round(13.5 * scale);
-    const bx = cx - half * 0.86;
-    const by = cy - half * 0.86;
+    const bSz = Math.round(11.5 * scale);
+    const bx = cx - half * 0.96;
+    const by = cy - half * 0.96;
     hg.fillStyle = '#1f1b16';
     hg.fillRect(bx - bSz * 0.5 - 1, by - bSz * 0.5 - 1, bSz + 2, bSz + 2);
     hg.fillStyle = wCol;
@@ -552,8 +557,8 @@ export function init3D() {
   ro.observe(box);
   G3.ro = ro;
   size3D();
-  // Default comfortable Fire Emblem tactical zoom distance (clear heroes + expansive vista)
-  G3.dist = G3.distT = clamp(G3.fit * 0.72, 13.5, 22.5);
+  // Default comfortable Fire Emblem tactical zoom distance (airy, spacious view of 22x15 battlefield!)
+  G3.dist = G3.distT = clamp(G3.fit * 0.64, 12.5, 19.5);
   // Immediately position camera cleanly on frame 0
   camUpdate(1);
 }

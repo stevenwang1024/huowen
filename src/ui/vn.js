@@ -218,10 +218,12 @@ export async function story(lines) {
       }
       if (ln.shake) {
         vnShake(typeof ln.shake === 'number' ? ln.shake : 9);
+        if (st && st.triggerDramaPulse) st.triggerDramaPulse();
         continue;
       }
       if (ln.flash) {
         vnFlash(typeof ln.flash === 'string' ? ln.flash : 'rgba(255,255,255,0.75)');
+        if (st && st.triggerDramaPulse) st.triggerDramaPulse();
         continue;
       }
       if (ln.cg !== undefined) {

@@ -2013,33 +2013,33 @@ export class Character3DManager {
   _createEntry(u) {
     const holder = new THREE.Group();
     const actorWrap = new THREE.Group();
-    // Scale 1.82m realistic character to ~1.22 tactical tile units (heroic, slender, zero chibi)
-    const tileScale = u.boss ? 0.72 : 0.67;
+    // Airy Fire Emblem: Three Houses tile-to-unit proportions (~65% of previous scale: shoulder ~40% of tile, height ~1.25x!)
+    const tileScale = u.boss ? 0.49 : 0.44;
     actorWrap.scale.setScalar(tileScale);
     holder.add(actorWrap);
 
     const rig = buildRealisticHumanoid3D(u);
     actorWrap.add(rig.root);
 
-    // Invisible raycast hitbox cylinder
-    const hitGeo = new THREE.CylinderGeometry(0.38, 0.38, 1.45, 8);
+    // Invisible raycast hitbox cylinder scaled to unit
+    const hitGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.05, 8);
     const hitMat = new THREE.MeshBasicMaterial({ visible: false });
     const hitbox = new THREE.Mesh(hitGeo, hitMat);
-    hitbox.position.y = 0.72;
+    hitbox.position.y = 0.52;
     hitbox.userData.uid = u.id;
     holder.add(hitbox);
     this.pickTargets.push(hitbox);
 
     // Soft contact shadow blob
     const blob = new THREE.Mesh(
-      new THREE.CircleGeometry(0.34, 24),
+      new THREE.CircleGeometry(0.24, 24),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.36, depthWrite: false })
     );
     blob.rotation.x = -Math.PI / 2;
     blob.position.y = 0.015;
     holder.add(blob);
 
-    // Fire Emblem: Three Houses curved glowing blue/red foot HP arc ring!
+    // Fire Emblem: Three Houses curved glowing blue/red foot HP arc ring (radius ~0.35 tile -> ZERO overlap between adjacent tiles!)
     const arcCanvas = document.createElement('canvas');
     arcCanvas.width = 256;
     arcCanvas.height = 256;
@@ -2047,7 +2047,7 @@ export class Character3DManager {
     const arcTex = new THREE.CanvasTexture(arcCanvas);
     arcTex.colorSpace = THREE.SRGBColorSpace;
     const ring = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.12, 1.12),
+      new THREE.PlaneGeometry(0.76, 0.76),
       new THREE.MeshBasicMaterial({
         map: arcTex,
         transparent: true,
@@ -2061,7 +2061,7 @@ export class Character3DManager {
     holder.add(ring);
 
     const promRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.49, 0.53, 32),
+      new THREE.RingGeometry(0.36, 0.395, 32),
       new THREE.MeshBasicMaterial({ color: 0xffd76e, transparent: true, opacity: 0.72, depthWrite: false })
     );
     promRing.rotation.x = -Math.PI / 2;

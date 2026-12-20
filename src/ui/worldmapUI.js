@@ -3,7 +3,7 @@ import { WP, WT } from '../../data/weapons.js';
 import { WORLD_NODES, SIDE_CHAPTERS, CARAVAN_STOCK, buildSkirmishChapter } from '../../data/worldmap.js';
 import { ctxState, esc } from '../engine/state.js';
 import { getCamp, saveCamp, getPartyAvgLevel, unlockSkin } from '../engine/camp.js';
-import { WorldMap3D } from '../render3d/worldmap3d.js';
+import { WorldMap2D } from '../render3d/worldmap2d.js';
 import { sfx } from '../audio/sfx.js';
 import { MUS } from '../audio/bgm.js';
 
@@ -267,13 +267,14 @@ export function openWorldMap(focusNodeId = null) {
   selectedNode = node;
 
   if (!map3d) {
-    map3d = new WorldMap3D($('wmCanvasHost'), {
+    map3d = new WorldMap2D($('wmCanvasHost'), {
       onSelectNode: (n) => selectNode(n, true),
       getNodeState,
     });
   }
   map3d.start();
   map3d.placeHeroAt(selectedNode.id, true);
+  map3d.refreshPins && map3d.refreshPins();
   renderWorldHud();
   MUS.play('calm');
 }
