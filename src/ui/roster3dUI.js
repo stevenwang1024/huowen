@@ -80,8 +80,8 @@ class RosterStage3D {
     const R = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     R.outputColorSpace = THREE.SRGBColorSpace;
-    R.toneMapping = THREE.ACESFilmicToneMapping;
-    R.toneMappingExposure = 1.18;
+    R.toneMapping = THREE.NeutralToneMapping;
+    R.toneMappingExposure = 1.04;
     R.shadowMap.enabled = true;
     R.shadowMap.type = THREE.PCFSoftShadowMap;
     R.domElement.style.width = '100%';
@@ -91,27 +91,28 @@ class RosterStage3D {
     this.container.appendChild(R.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#131a26');
-    scene.fog = new THREE.FogExp2(0x131a26, 0.08);
+    scene.background = new THREE.Color('#192234');
+    scene.fog = new THREE.FogExp2(0x192234, 0.065);
     const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
 
     this.envHandle = setupProceduralEnvironment(R, scene, 'studio', {
-      envIntensity: 1.08,
+      envIntensity: 0.72,
       addSkyDome: false,
     });
 
-    // Dramatic 3-Point Armory Spotlight
-    const hemi = new THREE.HemisphereLight(0xdce8fa, 0x262834, 0.95);
-    const keySpot = new THREE.SpotLight(0xfff0d2, 22, 16, Math.PI * 0.28, 0.55, 1.4);
-    keySpot.position.set(2.4, 4.6, 3.0);
-    keySpot.castShadow = true;
-    keySpot.shadow.mapSize.set(1024, 1024);
-    keySpot.shadow.bias = -0.0004;
-    const rim = new THREE.DirectionalLight(0x7cbaff, 1.55);
-    rim.position.set(-3.2, 2.8, -3.0);
-    const warmFill = new THREE.PointLight(0xffb86a, 2.2, 8);
-    warmFill.position.set(2.0, 1.1, 1.8);
-    scene.add(hemi, keySpot, keySpot.target, rim, warmFill);
+    // Luminous 3-Point Japanese Anime Studio Lighting (crisp silver hair strands + porcelain face, zero blowout!)
+    const hemi = new THREE.HemisphereLight(0xfff9f4, 0x9aa4c8, 1.05);
+    const frontKey = new THREE.DirectionalLight(0xfff7ee, 1.12);
+    frontKey.position.set(1.2, 2.5, 4.4);
+    frontKey.castShadow = true;
+    frontKey.shadow.mapSize.set(1024, 1024);
+    frontKey.shadow.bias = -0.0004;
+    Object.assign(frontKey.shadow.camera, { left: -2.2, right: 2.2, top: 2.6, bottom: -0.5, near: 0.5, far: 12 });
+    const frontFill = new THREE.DirectionalLight(0xe4eeff, 0.56);
+    frontFill.position.set(-2.6, 1.8, 3.4);
+    const rim = new THREE.DirectionalLight(0xb8e0ff, 1.25);
+    rim.position.set(-1.6, 2.7, -3.6);
+    scene.add(hemi, frontKey, frontFill, rim);
 
     // Carved Stone Dais Pedestal + Golden Runic Inlay Ring
     const stonePbr = getPBRSet('stone', 256);
@@ -203,7 +204,8 @@ class RosterStage3D {
 
     const composer = new EffectComposer(R);
     composer.addPass(new RenderPass(scene, cam));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(600, 600), 0.26, 0.45, 0.82);
+    // High bloom threshold (1.08) so only enchanted sword aura & runic gold glow—never white hair or porcelain skin!
+    const bloom = new UnrealBloomPass(new THREE.Vector2(600, 600), 0.16, 0.4, 1.08);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
 
@@ -299,9 +301,9 @@ class RosterStage3D {
       this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 8);
       this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 7);
 
-      const camDist = 3.55 - this.zoom * 1.45;
-      const camY = 1.18 + this.zoom * 0.28;
-      const lookY = 0.98 + this.zoom * 0.36;
+      const camDist = 3.45 - this.zoom * 1.88;
+      const camY = 1.16 + this.zoom * 0.34;
+      const lookY = 0.96 + this.zoom * 0.48;
       this.cam.position.set(0, camY, camDist);
       this.cam.lookAt(0, lookY, 0);
 

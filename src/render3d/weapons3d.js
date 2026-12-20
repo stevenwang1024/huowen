@@ -423,20 +423,46 @@ export class WeaponAttachmentSystem {
     wpMesh.userData.weaponId = weaponId;
     wpMesh.userData.upgradeLevel = upgradeLevel;
 
+    const wp = WP[weaponId] || WP.iron_sword;
     const isGlbBone = !!socket.isBone;
     if (isGlbBone) {
       // Ensure world matrices are fresh (Mixamo Armature uses 0.01 cm->m scale!)
       rootObj.updateMatrixWorld(true);
       const worldScale = new THREE.Vector3(1, 1, 1);
       socket.getWorldScale(worldScale);
-      // Compare against rootObj's own world scale so weapon size is 1:1 relative to the normalized character
       const rootScale = new THREE.Vector3(1, 1, 1);
       rootObj.getWorldScale(rootScale);
       const relScale = worldScale.y > 0.0001 ? rootScale.y / worldScale.y : 1;
       wpMesh.scale.setScalar((opts.scale || 1.0) * relScale);
-      // Orient sword/lance/axe naturally out of Mixamo RightHand palm (+Y bone axis points along fingers)
-      wpMesh.rotation.set(Math.PI * 0.5, 0, Math.PI * 0.08);
-      wpMesh.position.set(0, 0.04 * relScale, 0.02 * relScale);
+
+      // Compute exact character-space target orientation -> convert into RightHand bone local space!
+      // Character space: +Y = up, +Z = forward, -X = character right side.
+      // Weapon mesh space: +Y = grip -> tip/blade direction.
+      const desiredEuler = new THREE.Euler();
+      if (wp.t === 'lance') {
+        // Commanding upright lance/halberd carry slightly pitched forward (spearhead up, zero clipping!)
+        desiredEuler.set(0.22, 0.0, -0.08, 'YXZ');
+      } else if (wp.t === 'staff' || wp.t === 'anima' || wp.t === 'light') {
+        // Upright mage/cleric staff carry
+        desiredEuler.set(0.16, 0.0, -0.06, 'YXZ');
+      } else if (wp.t === 'bow') {
+        desiredEuler.set(0.08, Math.PI * 0.5, 0.0, 'YXZ');
+      } else if (wp.t === 'axe') {
+        desiredEuler.set(Math.PI * 0.38, 0.12, -0.14, 'YXZ');
+      } else {
+        // Heroic knightly sword hold: angled forward & slightly downward clear of cloak and legs
+        desiredEuler.set(Math.PI * 0.62, -0.14, -0.12, 'YXZ');
+      }
+
+      const desiredQ = new THREE.Quaternion().setFromEuler(desiredEuler);
+      const socketWorldQ = new THREE.Quaternion();
+      socket.getWorldQuaternion(socketWorldQ);
+      const rootWorldQ = new THREE.Quaternion();
+      rootObj.getWorldQuaternion(rootWorldQ);
+      wpMesh.quaternion.copy(socketWorldQ).invert().multiply(rootWorldQ).multiply(desiredQ);
+
+      // Center grip cleanly inside palm
+      wpMesh.position.set(0, 0.03 * relScale, 0);
     } else {
       wpMesh.scale.setScalar(opts.scale || 1.0);
       wpMesh.rotation.set(Math.PI * 0.36, 0, 0);

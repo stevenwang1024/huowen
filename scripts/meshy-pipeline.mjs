@@ -64,7 +64,7 @@ function parseArgs(argv) {
     roster: ROSTER_PATH,
     manifest: MANIFEST_PATH,
     skipRig: false,
-    apiVer: 'v1', // 'v1' | 'v2'
+    apiVer: 'v2', // default to flagship OpenAPI v2 (Meshy 7.5 + Meshy-7 2K Texture)
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -73,6 +73,7 @@ function parseArgs(argv) {
     else if (a === '--force') opts.force = true;
     else if (a === '--skip-rig') opts.skipRig = true;
     else if (a === '--v2') opts.apiVer = 'v2';
+    else if (a === '--v1') opts.apiVer = 'v1';
     else if (a === '--unit' || a === '-u') opts.unit = argv[++i];
     else if (a === '--roster') opts.roster = path.resolve(argv[++i]);
     else if (a === '--manifest') opts.manifest = path.resolve(argv[++i]);
@@ -117,26 +118,40 @@ function fileToDataUri(relOrAbsPath) {
   };
 }
 
-function buildImageTo3DPayload(unit, defaults, imageUrl) {
-  return {
+function buildImageTo3DPayload(unit, defaults, imageUrl, isV2 = true) {
+  const base = {
     image_url: imageUrl,
-    ai_model: defaults.ai_model || 'meshy-6-lite',
+    ai_model: unit.aiModel || defaults.ai_model || 'latest',
     topology: 'triangle',
     pose_mode: defaults.pose_mode || 'a-pose',
     should_remesh: defaults.should_remesh !== false,
-    target_polycount: unit.polycount || defaults.target_polycount || 12000,
+    target_polycount: unit.polycount || defaults.target_polycount || 30000,
     target_formats: defaults.target_formats || ['glb'],
     should_texture: true,
     enable_pbr: defaults.enable_pbr !== false,
     texture_prompt: unit.texturePrompt || unit.aPosePrompt || '',
   };
+  if (isV2) {
+    base.geometry_resolution = defaults.geometry_resolution || '2k';
+    base.texture_model = defaults.texture_model || 'meshy-7';
+    base.texture_resolution = defaults.texture_resolution || '2k';
+    base.remove_lighting = true;
+    base.image_enhancement = true;
+    base.origin_at = 'bottom';
+  }
+  return base;
 }
 
-function buildRiggingPayload(unit, defaults, inputTaskId) {
-  return {
+function buildRiggingPayload(unit, defaults, inputTaskId, isV2 = true) {
+  const base = {
     input_task_id: inputTaskId,
     height_meters: unit.heightMeters || 1.8,
   };
+  if (isV2) {
+    base.animation_type = 'biped';
+    base.skeleton_template = unit.skeletonTemplate || defaults.skeleton_template || 'mixamo';
+  }
+  return base;
 }
 
 async function meshyRequest(endpoint, { method = 'GET', body = null, apiKey }) {
@@ -163,21 +178,32 @@ async function meshyRequest(endpoint, { method = 'GET', body = null, apiKey }) {
   return json;
 }
 
-async function createTaskWithFallback(v1Path, v2Path, payload, apiKey, preferV2 = false) {
-  const order = preferV2 ? [v2Path, v1Path] : [v1Path, v2Path];
+async function createTaskWithFallback(v1Path, v2Path, payloadV2, payloadV1, apiKey, preferV2 = true) {
+  const order = preferV2
+    ? [
+        { ep: v2Path, body: payloadV2, isV2: true },
+        { ep: v1Path, body: payloadV1, isV2: false },
+      ]
+    : [
+        { ep: v1Path, body: payloadV1, isV2: false },
+        { ep: v2Path, body: payloadV2, isV2: true },
+      ];
   let lastErr = null;
-  for (const ep of order) {
+  for (const item of order) {
     try {
-      const resp = await meshyRequest(ep, { method: 'POST', body: payload, apiKey });
+      const resp = await meshyRequest(item.ep, { method: 'POST', body: item.body, apiKey });
       const taskId = resp.result || resp.id || resp.task_id;
-      if (!taskId) throw new Error(`Missing task ID in response from ${ep}`);
-      const isV2 = ep.includes('/v2/');
-      return { taskId, endpoint: ep, pollUrl: isV2 ? `/openapi/v2/tasks/${taskId}` : `${ep}/${taskId}`, isV2 };
+      if (!taskId) throw new Error(`Missing task ID in response from ${item.ep}`);
+      return {
+        taskId,
+        endpoint: item.ep,
+        pollUrl: item.isV2 ? `/openapi/v2/tasks/${taskId}` : `${item.ep}/${taskId}`,
+        isV2: item.isV2,
+      };
     } catch (err) {
       lastErr = err;
-      // Retry without unsupported optional fields if 400/422, or fall back to alternate version
       if (String(err.message).includes('(404)') || String(err.message).includes('(400)') || String(err.message).includes('(422)')) {
-        console.log(`  [fallback] ${ep} rejected (${err.message.slice(0, 120)}), trying next endpoint...`);
+        console.log(`  [fallback] ${item.ep} rejected (${err.message.slice(0, 140)}), trying next endpoint...`);
         continue;
       }
       throw err;
@@ -203,11 +229,11 @@ async function pollTask(pollUrl, label, apiKey) {
 
 function extractGlbUrl(data) {
   return (
-    data?.result?.rigged_character_glb_url ||
-    data?.result?.glb_url ||
-    data?.output?.model_url ||
     data?.output?.rigged_character_glb_url ||
     data?.output?.model_urls?.glb ||
+    data?.output?.model_url ||
+    data?.result?.rigged_character_glb_url ||
+    data?.result?.glb_url ||
     data?.model_urls?.glb ||
     null
   );
@@ -236,26 +262,24 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
 
   const refPath = getUnitRefImage(unit);
   const refInfo = fileToDataUri(refPath);
-  const img23dPayload = buildImageTo3DPayload(
-    unit,
-    defaults,
-    opts.dryRun ? `<data-uri:${refInfo.mime};${refInfo.bytes}B>` : refInfo.dataUri
-  );
-  const rigPreviewPayload = buildRiggingPayload(unit, defaults, '<image_to_3d_task_id>');
+  const imgUrl = opts.dryRun ? `<data-uri:${refInfo.mime};${refInfo.bytes}B>` : refInfo.dataUri;
+  const img23dPayloadV2 = buildImageTo3DPayload(unit, defaults, imgUrl, true);
+  const img23dPayloadV1 = buildImageTo3DPayload(unit, defaults, imgUrl, false);
+  const rigPreviewPayload = buildRiggingPayload(unit, defaults, '<image_to_3d_task_id>', true);
 
   if (opts.dryRun) {
     console.log(
-      `[DRY-RUN] ${unit.unitId.padEnd(10)} | ${unit.name.padEnd(10)} | ${unit.category.padEnd(5)} | h=${unit.heightMeters}m | poly=${img23dPayload.target_polycount} | ref=${path.relative(process.cwd(), refInfo.fullPath)} (${(refInfo.bytes / 1024).toFixed(1)}KB) | out=${path.relative(process.cwd(), outFile)}`
+      `[DRY-RUN] ${unit.unitId.padEnd(10)} | ${unit.name.padEnd(10)} | model=${img23dPayloadV2.ai_model} | tex=${img23dPayloadV2.texture_model}/${img23dPayloadV2.texture_resolution} | h=${unit.heightMeters}m | poly=${img23dPayloadV2.target_polycount} | ref=${path.relative(process.cwd(), refInfo.fullPath)} (${(refInfo.bytes / 1024).toFixed(1)}KB) | out=${path.relative(process.cwd(), outFile)}`
     );
     return {
       status: 'dry-run-ok',
       unitId: unit.unitId,
-      imageTo3DPayload: img23dPayload,
+      imageTo3DPayload: img23dPayloadV2,
       riggingPayload: rigPreviewPayload,
     };
   }
 
-  console.log(`\n[START] ${unit.unitId} (${unit.name}) — height=${unit.heightMeters}m, poly=${img23dPayload.target_polycount}, ref=${refPath}`);
+  console.log(`\n[START] ${unit.unitId} (${unit.name}) — model=${img23dPayloadV2.ai_model}, tex=${img23dPayloadV2.texture_model}/${img23dPayloadV2.texture_resolution}, height=${unit.heightMeters}m, poly=${img23dPayloadV2.target_polycount}, ref=${refPath}`);
 
   // Stage 1: Image-to-3D (resume if task already created)
   let meshTaskId = rec.imageTo3dTaskId;
@@ -264,7 +288,8 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
     const created = await createTaskWithFallback(
       '/openapi/v1/image-to-3d',
       '/openapi/v2/image-to-3d',
-      img23dPayload,
+      img23dPayloadV2,
+      img23dPayloadV1,
       apiKey,
       opts.apiVer === 'v2'
     );
@@ -278,7 +303,7 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
     saveJson(opts.manifest, manifest);
     console.log(`  [image-to-3d] created task ${meshTaskId} via ${created.endpoint}`);
   } else {
-    meshPollUrl = meshPollUrl || `/openapi/v1/image-to-3d/${meshTaskId}`;
+    meshPollUrl = meshPollUrl || `/openapi/v2/tasks/${meshTaskId}`;
     console.log(`  [image-to-3d] resuming task ${meshTaskId}`);
   }
 
@@ -290,11 +315,13 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
     let rigTaskId = rec.riggingTaskId;
     let rigPollUrl = rec.riggingPollUrl;
     if (!rigTaskId || opts.force) {
-      const rigPayload = buildRiggingPayload(unit, defaults, meshTaskId);
+      const rigPayloadV2 = buildRiggingPayload(unit, defaults, meshTaskId, true);
+      const rigPayloadV1 = buildRiggingPayload(unit, defaults, meshTaskId, false);
       const createdRig = await createTaskWithFallback(
         '/openapi/v1/rigging',
         '/openapi/v2/rigging',
-        rigPayload,
+        rigPayloadV2,
+        rigPayloadV1,
         apiKey,
         opts.apiVer === 'v2'
       );
@@ -308,14 +335,13 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
       saveJson(opts.manifest, manifest);
       console.log(`  [rigging] created task ${rigTaskId} via ${createdRig.endpoint}`);
     } else {
-      rigPollUrl = rigPollUrl || `/openapi/v1/rigging/${rigTaskId}`;
+      rigPollUrl = rigPollUrl || `/openapi/v2/tasks/${rigTaskId}`;
       console.log(`  [rigging] resuming task ${rigTaskId}`);
     }
 
     const rigResult = await pollTask(rigPollUrl, `${unit.unitId}:rigging`, apiKey);
     const rigGlb = extractGlbUrl(rigResult);
     if (rigGlb) finalGlbUrl = rigGlb;
-    // Also persist optional basic animation GLB urls if provided
     const anims = rigResult?.result?.basic_animations || rigResult?.output?.animations || null;
     if (anims) rec.basicAnimations = Object.keys(anims);
   }

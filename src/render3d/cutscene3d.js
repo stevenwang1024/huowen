@@ -64,8 +64,8 @@ export class Cutscene3DStage {
     const R = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     R.outputColorSpace = THREE.SRGBColorSpace;
-    R.toneMapping = THREE.ACESFilmicToneMapping;
-    R.toneMappingExposure = 1.15;
+    R.toneMapping = THREE.NeutralToneMapping;
+    R.toneMappingExposure = 1.12;
     R.shadowMap.enabled = true;
     R.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -79,20 +79,23 @@ export class Cutscene3DStage {
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 140);
 
-    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x566442, 1.05);
-    const sun = new THREE.DirectionalLight(0xfff0d6, 2.5);
-    sun.position.set(6, 9, 6);
+    // 3-Point Luminous Anime Cutscene Lighting (soft bright hemisphere + front face fill + sun key + crisp rim)
+    const hemi = new THREE.HemisphereLight(0xfff8f2, 0x9aa4c4, 1.32);
+    const sun = new THREE.DirectionalLight(0xfff4e2, 1.95);
+    sun.position.set(4.5, 8.5, 6.2);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.bias = -0.0005;
     Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
-    const rim = new THREE.DirectionalLight(0xaad4ff, 0.9);
-    rim.position.set(-5, 4, -6);
-    scene.add(hemi, sun, rim);
+    const frontFill = new THREE.DirectionalLight(0xf2f4ff, 0.85);
+    frontFill.position.set(-2.5, 2.2, 5.5);
+    const rim = new THREE.DirectionalLight(0xbbe0ff, 1.35);
+    rim.position.set(-3.5, 4.2, -5.5);
+    scene.add(hemi, sun, frontFill, rim);
 
     const composer = new EffectComposer(R);
     composer.addPass(new RenderPass(scene, cam));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(800, 450), 0.22, 0.48, 0.85);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(800, 450), 0.16, 0.42, 1.05);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
 
@@ -147,9 +150,10 @@ export class Cutscene3DStage {
 
     this.scene.fog = new THREE.FogExp2(th.fog, th.fogD);
     this.hemi.color.setHex(th.hemiSky);
-    this.hemi.groundColor.setHex(th.hemiG);
+    // Keep upward bounce soft lavender/warm (never muddy dark brown/black on anime faces!)
+    this.hemi.groundColor.setHex(th.hemiG).lerp(new THREE.Color(0x9ca6c8), 0.55);
     this.sun.color.setHex(th.sun);
-    this.sun.intensity = th.sunI;
+    this.sun.intensity = Math.min(2.15, th.sunI * 0.78);
     this.rim.color.setHex(th.rim);
 
     const g = new THREE.Group();

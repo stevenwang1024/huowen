@@ -7,9 +7,13 @@
     "armorAndCloth": "ornate dark-fantasy PBR metallic armor with asymmetrical heraldic pauldrons, embossed house crest breastplate, totem-embroidered layered cloaks, distinct silhouette accents"
   },
   "defaults": {
+    "ai_model": "latest",
+    "geometry_resolution": "2k",
+    "texture_model": "meshy-7",
+    "texture_resolution": "2k",
     "pose_mode": "a-pose",
     "should_remesh": true,
-    "target_polycount": 12000,
+    "target_polycount": 30000,
     "target_formats": ["glb"],
     "skeleton_template": "mixamo",
     "enable_pbr": true,
@@ -28,7 +32,7 @@
       "category": "core",
       "role": "霜鸦骑团见习骑士（主角）",
       "heightMeters": 1.76,
-      "polycount": 12000,
+      "polycount": 30000,
       "skeletonTemplate": "mixamo",
       "separateWeapon": true,
       "weaponId": "oath_frostscar",
@@ -36,8 +40,8 @@
       "mountType": null,
       "referenceImage": "assets/concepts/serena_apose.jpg",
       "refImage": "assets/concepts/serena_apose.jpg",
-      "aPosePrompt": "Full-body 3D game character in clean symmetrical A-pose, empty open hands, Japanese 3D anime face like Fire Emblem Three Houses / Granblue Fantasy Relink, tall 7.5-head realistic adult proportions, NOT photorealistic Western CGI, NOT chibi. Young female medieval fantasy knight, silver-ash shoulder-length hair with side braid, refined anime facial features and luminous soft skin shading, ornate asymmetrical silver-and-navy breastplate embossed with a Frost-Crow crest, draped ivory wool cloak with blue heraldic trim fastened on one shoulder by a silver raven brooch, slim articulated PBR metallic bracers and tall riding boots, plain neutral studio backdrop",
-      "texturePrompt": "Japanese 3D anime face with soft cel-influenced skin shading, crisp PBR burnished silver raven-crest armor, asymmetrical royal navy and ivory wool cloak with silver filigree embroidery, dark leather riding boots"
+      "aPosePrompt": "Full-body 3D game character in clean symmetrical A-pose, empty open hands, Japanese 3D anime face like Fire Emblem Three Houses / Granblue Fantasy Relink, tall 7.5-head realistic adult proportions, NOT photorealistic Western CGI, NOT chibi. Young female medieval fantasy knight, silver-ash layered braided hair, luminous porcelain Japanese anime face with vivid sapphire eyes and clean soft shading, ornate asymmetrical silver-and-sapphire Frost-Crow crest single shoulder pauldron, ivory-and-sapphire embroidered tunic with crossed leather waist belts, asymmetrical half-cape, sculpted metal filigree bracers and tall riding boots",
+      "texturePrompt": "luminous porcelain Japanese anime face with crisp vivid eyes and soft blush, zero muddy dark shadows on face, vibrant rich sapphire-blue and ivory-white colors, refined metallic silver filigree armor and crisp stitched leather straps"
     },
     {
       "unitId": "grunwald",
@@ -45,7 +49,7 @@
       "category": "core",
       "role": "断潮领主（重甲将军 Boss）",
       "heightMeters": 1.94,
-      "polycount": 12000,
+      "polycount": 30000,
       "skeletonTemplate": "mixamo",
       "separateWeapon": true,
       "weaponId": "steel_lance",

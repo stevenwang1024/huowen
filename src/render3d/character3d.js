@@ -190,47 +190,95 @@ export function resolveActorDescriptor(name) {
   };
 }
 
-/* Enhance imported external GLB materials with Fire Emblem hybrid shading:
- * Soft luminous Japanese 3D anime skin/hair + crisp PBR metallic armor reflections.
+/* Inject a subtle, crisp Japanese 3D anime Fresnel rim light into MeshStandardMaterial */
+function applyAnimeFresnelRim(mat, rimHex = 0xdff0ff, rimPower = 3.2, rimStrength = 0.24) {
+  if (!mat || mat.userData._hasAnimeRim) return;
+  mat.userData._hasAnimeRim = true;
+  const rimCol = new THREE.Color(rimHex);
+  mat.customProgramCacheKey = () => `anime_fresnel_rim_v1_${rimHex}`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uAnimeRimColor = { value: rimCol };
+    shader.uniforms.uAnimeRimPower = { value: rimPower };
+    shader.uniforms.uAnimeRimStrength = { value: rimStrength };
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uAnimeRimColor;
+        uniform float uAnimeRimPower;
+        uniform float uAnimeRimStrength;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 animeRimN = normalize(normal);
+         vec3 animeRimV = normalize(vViewPosition);
+         float animeFresnel = pow(1.0 - max(dot(animeRimN, animeRimV), 0.0), uAnimeRimPower);
+         gl_FragColor.rgb += uAnimeRimColor * animeFresnel * uAnimeRimStrength;
+         #include <dithering_fragment>`
+      );
+  };
+  mat.needsUpdate = true;
+}
+
+/* Enhance imported external GLB materials with luminous Japanese 3D anime shading:
+ * - receiveShadow = false (eliminates muddy gray shadow-map acne on face/nose/bangs)
+ * - emissiveMap = mat.map @ 0.16 (classic Genshin / Fire Emblem 3D porcelain face lift)
+ * - softened normalScale (0.35) & controlled roughness (no oily plastic cheeks; crisp metallic armor)
+ * - restrained Fresnel Rim Highlight for studio-grade 3D anime depth
  */
 function stylizeGlb(sceneObj, teamHex, outfitCfg) {
   const pal = outfitCfg && outfitCfg.palette;
   sceneObj.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
-    o.receiveShadow = true;
+    o.receiveShadow = false; // Critical: prevents harsh shadow-map gray blotches on anime faces!
     if (o.material) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      mats.forEach((m) => {
+      const cloned = mats.map((orig) => {
+        const m = orig.clone();
         if (m.isMeshStandardMaterial) {
           const idStr = `${o.name || ''} ${m.name || ''}`;
           const isSkinOrFace = /face|skin|head|cheek|eye|mouth|body_skin/i.test(idStr);
           const isHair = /hair|bang|pony|braid/i.test(idStr);
-          if (isSkinOrFace) {
-            // Soft luminous Japanese 3D anime skin (no harsh Western CGI specular)
-            m.metalness = 0.0;
-            m.roughness = 0.72;
-            m.envMapIntensity = 0.45;
-            m.emissive = new THREE.Color('#4a2d22');
-            m.emissiveIntensity = 0.14;
-          } else if (isHair) {
-            m.metalness = 0.06;
-            m.roughness = 0.44;
-            m.envMapIntensity = 0.85;
-            m.emissive = new THREE.Color(teamHex);
-            m.emissiveIntensity = 0.03;
+
+          // Luminous anime diffuse self-illumination lift (porcelain face + vivid colors!)
+          if (m.map) {
+            m.emissiveMap = m.map;
+            m.emissive = new THREE.Color(0xffffff);
+            m.emissiveIntensity = isSkinOrFace ? 0.2 : 0.16;
           } else {
-            // Crisp PBR metallic fantasy armor & cloth
-            m.roughness = Math.max(0.22, Math.min(0.82, m.roughness ?? 0.42));
-            m.envMapIntensity = 1.25;
-            if (pal && pal.armor && /armor|plate|chest|cloth|cape/i.test(idStr)) {
-              m.color.lerp(new THREE.Color(pal.armor), 0.45);
-            }
-            m.emissive = new THREE.Color(pal && pal.glowTrim ? pal.glowTrim : teamHex);
-            m.emissiveIntensity = pal && pal.glowTrim ? 0.14 : 0.04;
+            m.emissive = new THREE.Color(pal && pal.glowTrim ? pal.glowTrim : 0x303848);
+            m.emissiveIntensity = pal && pal.glowTrim ? 0.16 : 0.08;
           }
+
+          // Soften normal map intensity so anime skin & cloth never look bumpy/oily-plastic
+          if (m.normalMap && m.normalScale) {
+            m.normalScale.set(0.35, 0.35);
+          }
+
+          if (isSkinOrFace) {
+            m.metalness = 0.0;
+            m.roughness = 0.78;
+            m.envMapIntensity = 0.45;
+          } else if (isHair) {
+            m.metalness = 0.05;
+            m.roughness = 0.48;
+            m.envMapIntensity = 0.78;
+          } else {
+            // Preserve metallic sheen on armor while preventing plastic specular on non-metal face/cloth regions
+            // Meshy single-atlas GLBs carry metalness/roughness in roughnessMap/metalnessMap: keep roughness >= 0.46
+            m.roughness = Math.max(0.46, Math.min(0.85, m.roughness ?? 0.62));
+            m.envMapIntensity = 1.1;
+            if (pal && pal.armor && /armor|plate|chest|cloth|cape/i.test(idStr)) {
+              m.color.lerp(new THREE.Color(pal.armor), 0.38);
+            }
+          }
+
+          applyAnimeFresnelRim(m, 0xdff2ff, 3.6, 0.16);
         }
+        return m;
       });
+      o.material = Array.isArray(o.material) ? cloned : cloned[0];
     }
   });
 }
@@ -1130,14 +1178,22 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
   const phase = t * 2.6 + phaseOffset;
   const br = grey ? 0 : Math.sin(phase) * 0.025;
 
-  // Natural heroic relaxed stance (slight elbow bend & gentle breathing so GLB never looks stiff A-pose)
-  applyBoneDelta(bones, 'spine', br * 0.8, 0, 0);
-  applyBoneDelta(bones, 'spine2', br * 0.6, Math.sin(phase * 0.5) * 0.03, 0);
-  applyBoneDelta(bones, 'head', -br * 0.5, Math.sin(phase * 0.45) * 0.06, 0);
-  applyBoneDelta(bones, 'leftArm', 0.08, 0, -0.22);
-  applyBoneDelta(bones, 'leftForeArm', 0.16, 0, 0);
-  applyBoneDelta(bones, 'rightArm', -0.14 + br * 0.8, 0, 0.22);
-  applyBoneDelta(bones, 'rightForeArm', -0.28, 0, 0);
+  // Natural heroic relaxed stance (arms lowered naturally out of A-pose, elbows gently bent)
+  const isPolearm = rig.weaponType === 'lance' || rig.weaponType === 'staff' || rig.weaponType === 'anima' || rig.weaponType === 'light';
+  applyBoneDelta(bones, 'spine', br * 0.7, 0, 0);
+  applyBoneDelta(bones, 'spine2', br * 0.5, Math.sin(phase * 0.5) * 0.025, 0);
+  applyBoneDelta(bones, 'head', -br * 0.4, Math.sin(phase * 0.45) * 0.05, 0);
+  applyBoneDelta(bones, 'leftArm', 0.08, 0, -0.34);
+  applyBoneDelta(bones, 'leftForeArm', 0.18, 0, 0);
+  if (isPolearm) {
+    // Commanding upright spear/staff hold clear of torso & legs
+    applyBoneDelta(bones, 'rightArm', -0.26 + br * 0.5, 0, 0.28);
+    applyBoneDelta(bones, 'rightForeArm', -0.58, 0, 0);
+  } else {
+    // Heroic relaxed knight sword/axe stance
+    applyBoneDelta(bones, 'rightArm', -0.1 + br * 0.6, 0, 0.34);
+    applyBoneDelta(bones, 'rightForeArm', -0.24, 0, 0);
+  }
 
   if (state === 'move') {
     const stride = Math.sin(t * 13);
@@ -1246,15 +1302,15 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   parentGroup.add(model);
   rig.glbRoot = model;
 
-  // Collect GLB meshes for hit-flash / greyed-out done shading
+  // Collect GLB meshes for hit-flash / greyed-out done shading (preserving exact emissiveIntensity!)
   rig.meshes = [];
   model.traverse((o) => {
     if (o.isMesh && o.material && o.material.isMeshStandardMaterial) {
-      o.material = o.material.clone();
       rig.meshes.push({
         mesh: o,
         origColor: o.material.color.clone(),
         origEmissive: o.material.emissive.clone(),
+        origEmissiveIntensity: o.material.emissiveIntensity,
       });
     }
   });
@@ -1520,21 +1576,22 @@ export class Character3DManager {
         rig.root.position.y = hopY / entry.tileScale + hover;
       }
 
-      // Hit-flash / greyed-out done shading
+      // Hit-flash / greyed-out done shading (preserves GLB anime emissive lift!)
       const hitFlash = entry.anim === 'hit' && entry.animT < 0.14;
       for (const item of rig.meshes) {
         const m = item.mesh.material;
+        const baseEmI = item.origEmissiveIntensity ?? (item.origEmissive.getHex() ? 0.35 : 0);
         if (hitFlash) {
           m.emissive.setHex(0xffffff);
-          m.emissiveIntensity = 0.72;
+          m.emissiveIntensity = 0.75;
         } else if (grey) {
           m.color.copy(item.origColor).multiplyScalar(0.55);
           m.emissive.copy(item.origEmissive);
-          m.emissiveIntensity = 0;
+          m.emissiveIntensity = baseEmI * 0.35;
         } else {
           m.color.copy(item.origColor);
           m.emissive.copy(item.origEmissive);
-          m.emissiveIntensity = item.origEmissive.getHex() ? 0.35 : 0;
+          m.emissiveIntensity = baseEmI;
         }
         if (alpha < 0.99) {
           m.transparent = true;

@@ -42,8 +42,8 @@ export function init3D() {
   const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   R.outputColorSpace = THREE.SRGBColorSpace;
-  R.toneMapping = THREE.ACESFilmicToneMapping;
-  R.toneMappingExposure = 1.18;
+  R.toneMapping = THREE.NeutralToneMapping;
+  R.toneMappingExposure = 1.12;
   R.shadowMap.enabled = true;
   R.shadowMap.type = THREE.PCFSoftShadowMap;
 

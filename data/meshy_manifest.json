@@ -7,11 +7,11 @@
       "unitId": "serena",
       "status": "completed",
       "error": "Meshy API POST /openapi/v2/image-to-3d failed (400): ai_model meshy-5 has been retired; use meshy-6-lite",
-      "updatedAt": "2026-12-20T18:29:40.175Z",
-      "imageTo3dTaskId": "01a294b6-1ee0-71df-95e0-38ff619f2dbe",
-      "imageTo3dPollUrl": "/openapi/v1/image-to-3d/01a294b6-1ee0-71df-95e0-38ff619f2dbe",
-      "riggingTaskId": "01a294b7-355e-7221-9b2b-d8635ef38d06",
-      "riggingPollUrl": "/openapi/v1/rigging/01a294b7-355e-7221-9b2b-d8635ef38d06",
+      "updatedAt": "2026-12-20T19:59:21.447Z",
+      "imageTo3dTaskId": "01a29508-63c9-765b-b0a5-76a09b2af784",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29508-63c9-765b-b0a5-76a09b2af784",
+      "riggingTaskId": "01a29509-3ada-7158-9cfa-035701479432",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29509-3ada-7158-9cfa-035701479432",
       "basicAnimations": [
         "walking_glb_url",
         "walking_fbx_url",
@@ -21,7 +21,7 @@
         "running_armature_glb_url"
       ],
       "output": "public/assets/models/units/serena.glb",
-      "bytes": 8705776
+      "bytes": 12498740
     },
     "grunwald": {
       "unitId": "grunwald",
