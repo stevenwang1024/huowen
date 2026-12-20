@@ -568,6 +568,7 @@ export class Character3DManager {
       lastMaxHp: -1,
       lastCls: u.cls,
       lastProm: !!u.prom,
+      lastTeam: u.team,
       facing: u.team === 'p' ? Math.PI : 0, // player starts facing north (-z -> PI), enemy faces south (+z -> 0)
       targetFacing: u.team === 'p' ? Math.PI : 0,
       lastWx: u.x + 0.5,
@@ -665,7 +666,7 @@ export class Character3DManager {
       if (!(u.hp > 0 || u.fade)) continue;
       seen.add(u.id);
       let entry = this.entries.get(u.id);
-      if (entry && (entry.lastCls !== u.cls || entry.lastProm !== !!u.prom)) {
+      if (entry && (entry.lastCls !== u.cls || entry.lastProm !== !!u.prom || entry.lastTeam !== u.team)) {
         this._removeEntry(u.id);
         entry = null;
       }

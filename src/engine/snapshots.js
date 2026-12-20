@@ -14,22 +14,44 @@ export function snap() {
         TRANS.forEach((k) => delete c[k]);
         return c;
       }),
+      map: ctxState.MAP.map((row) => row.join('')),
       bossTalk: S.bossTalk,
+      bossKilled: !!S.bossKilled,
       rfDone: { ...S.rfDone },
+      visited: { ...(S.visited || {}) },
+      vTalkDone: { ...(S.vTalkDone || {}) },
+      talkDone: { ...(S.talkDone || {}) },
+      activatedGroups: { ...(S.activatedGroups || {}) },
       gain: S.gain || 0,
     })
   );
   if (S.hist.length > 60) S.hist.shift();
 }
 
-export function rewind({ clearSel, clearSpriteCache, log, syncHud }) {
+export function rewind({ clearSel, clearSpriteCache, syncMapTiles, log, syncHud }) {
   const S = ctxState.S;
   if (S.phase !== 'player' || !S.hist.length || !S.pulse || !['idle', 'move'].includes(S.mode)) return;
   const o = JSON.parse(S.hist.pop());
   S.turn = o.turn;
   S.units = o.units;
+  if (o.map) {
+    for (let y = 0; y < o.map.length; y++) {
+      for (let x = 0; x < o.map[y].length; x++) {
+        const ch = o.map[y][x];
+        if (ctxState.MAP[y][x] !== ch) {
+          ctxState.MAP[y][x] = ch;
+          if (syncMapTiles) syncMapTiles(x, y, ch);
+        }
+      }
+    }
+  }
   S.bossTalk = o.bossTalk;
+  S.bossKilled = !!o.bossKilled;
   S.rfDone = o.rfDone || {};
+  S.visited = o.visited || {};
+  S.vTalkDone = o.vTalkDone || {};
+  S.talkDone = o.talkDone || {};
+  S.activatedGroups = o.activatedGroups || {};
   S.gain = o.gain || 0;
   S.pulse--;
   clearSel();

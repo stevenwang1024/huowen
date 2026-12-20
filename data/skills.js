@@ -35,6 +35,7 @@ export const PCLS = {
   priest: { n: '修道士', mt: 'inf', d: '治疗与光魔法' },
   bishop: { n: '主教', mt: 'inf', mods: { mag: 2, res: 2 }, d: '魔力、魔防提升' },
   valkyrie: { n: '战斗修女', mt: 'inf', mods: { str: 3, spd: 2, def: 1 }, add: ['iron_lance'], d: '可用枪近战' },
+  merc: { n: '佣兵', mt: 'inf', d: '高技速均衡剑士' },
 };
 
 for (const k in PCLS) {
@@ -63,6 +64,7 @@ Object.entries({
   priest: '司祭',
   bishop: '大主教',
   valkyrie: '女武神',
+  merc: '勇者',
 }).forEach(([k, v]) => {
   PCLS[k].pn = v;
 });
@@ -75,6 +77,7 @@ export const PROMB = {
   里昂: { hp: 4, str: 2, dex: 3, spd: 2, def: 2, res: 1 },
   尤利安: { hp: 3, mag: 3, dex: 2, spd: 2, def: 1, res: 3 },
   塞西莉亚: { hp: 3, mag: 3, dex: 1, spd: 2, lck: 1, def: 1, res: 3 },
+  雷文: { hp: 4, str: 2, dex: 3, spd: 3, lck: 1, def: 2, res: 1 },
 };
 
 export const COPT = {
@@ -85,6 +88,7 @@ export const COPT = {
   里昂: ['archer', 'sniper', 'hunter'],
   尤利安: ['mage', 'sage', 'spellblade'],
   塞西莉亚: ['priest', 'bishop', 'valkyrie'],
+  雷文: ['merc', 'blade', 'warrior'],
 };
 
 export const SKILLS = {
@@ -108,4 +112,12 @@ export const SIG = {
   里昂: { n: '流星箭雨', k: 'rain', d: '箭雨' },
   尤利安: { n: '星陨爆炎', k: 'meteor', d: '陨石火球', need: 'anima' },
   塞西莉亚: { n: '初晓审判', k: 'judge', d: '多重光柱', need: 'light' },
+  雷文: { n: '霜月孤斩', k: 'falcon', d: '极速三连斩' },
+};
+
+export const BOSS_PASSIVES = {
+  armor_wall: { n: '重甲壁垒', d: '受到重甲特攻倍率由 3× 压低至 1.5×' },
+  sky_shield: { n: '苍穹护盾', d: '免疫弓箭飞行特攻，受到物理伤害 -2' },
+  soul_ward: { n: '蚀魂结界', d: '受到魔法伤害减半，且免疫必杀攻击' },
+  cold_edge: { n: '寒刃架势', d: '必杀 +15，回避 +10' },
 };

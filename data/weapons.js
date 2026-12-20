@@ -56,4 +56,5 @@ export const PROMW = {
   里昂: 'silver_bow',
   尤利安: 'elfire',
   塞西莉亚: 'shine',
+  雷文: 'silver_sword',
 };

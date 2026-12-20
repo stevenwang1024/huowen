@@ -1,7 +1,7 @@
 import { SN, TS } from '../../data/constants.js';
 import { WT, WP } from '../../data/weapons.js';
 import { PCLS, SKILLS } from '../../data/skills.js';
-import { ctxState, esc, sleep, wait, terAt, wps } from '../engine/state.js';
+import { ctxState, esc, sleep, wait, terAt, wps, K } from '../engine/state.js';
 import { cn } from '../engine/camp.js';
 import { forecast, validW, sigOf, sigRate } from '../engine/combat.js';
 import { G3, proj3D } from '../render3d/renderer3d.js';
@@ -35,9 +35,27 @@ export function objText() {
         : w.t === 'seize'
           ? '塞蕾娜抵达王座并「压制」'
           : `坚守至第 ${w.n} 回合结束（或击败 ${bn}）`;
+  const extras = [];
+  if (S) {
+    let vLeft = 0;
+    let cLeft = 0;
+    for (let y = 0; y < ctxState.ROWS; y++) {
+      for (let x = 0; x < ctxState.COLS; x++) {
+        if (ctxState.MAP[y][x] === 'V' && !(S.visited && S.visited[K(x, y)])) vLeft++;
+        if (ctxState.MAP[y][x] === 'C') cLeft++;
+      }
+    }
+    if (vLeft) extras.push(`<li><b>次要：</b>访问村庄（余 ${vLeft} 座，防范纵火）</li>`);
+    if (cLeft) extras.push(`<li><b>宝箱：</b>未开启宝箱 ${cLeft} 只</li>`);
+    if (CH.talks && CH.talks.some((_, idx) => !(S.talkDone && S.talkDone[idx]))) {
+      const tk = CH.talks.find((_, idx) => !(S.talkDone && S.talkDone[idx]));
+      extras.push(`<li><b>说得：</b>${esc(tk.from.join('/'))} 可靠近说得「${esc(tk.target.split(' ').pop())}」</li>`);
+    }
+  }
   return (
     `<li><b>胜利：</b>${esc(v)}</li><li><b>败北：</b>塞蕾娜 阵亡</li>` +
-    (w.t === 'survive' && S ? `<li><b>剩余：</b>${Math.max(0, w.n - S.turn + 1)} 回合</li>` : '')
+    (w.t === 'survive' && S ? `<li><b>剩余：</b>${Math.max(0, w.n - S.turn + 1)} 回合</li>` : '') +
+    extras.join('')
   );
 }
 
@@ -53,11 +71,19 @@ export function syncHud() {
   $('bDanger').classList.toggle('on', S.danger);
 }
 
+export function unitExpr(u, combat = false) {
+  if (!u) return 'normal';
+  if (u.hp > 0 && u.hp / u.mhp < 0.3) return 'hurt';
+  return combat ? 'angry' : 'normal';
+}
+
 export function showInfo(u) {
   const el = $('info');
   if (!u) return;
+  const expr = unitExpr(u, false);
+  const passives = (u.bossPassives || []).map((p) => `<span class="chip boss-sk" title="${esc(p.d)}">◆${esc(p.n)}</span>`).join('');
   el.innerHTML = `<div class="uc"><canvas width="200" height="246"></canvas><div><div class="nm">${esc(u.name)}</div><div class="cls">${esc(cn(u))} · Lv ${u.lv}${u.team === 'p' ? ` · EXP ${u.exp}` : ''}</div>
-  <div class="hpb ${u.team === 'e' ? 'e' : ''}"><i style="width:${(100 * u.hp) / u.mhp}%"></i></div><div><b>HP ${u.hp}</b> / ${u.mhp}</div></div></div>
+  <div class="hpb ${u.team === 'e' ? 'e' : ''}"><i style="width:${(100 * u.hp) / u.mhp}%"></i></div><div><b>HP ${u.hp}</b> / ${u.mhp}${expr === 'hurt' ? ' <span class="dis">危急</span>' : ''}</div></div></div>
   <div class="stats">${['str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'mov']
     .map((k) => `<div><span>${SN[k]}</span><b>${u[k]}</b></div>`)
     .join('')}</div>
@@ -68,8 +94,8 @@ export function showInfo(u) {
     })
     .join('')}${[...new Set([...(u.eq || []), ...(PCLS[u.cls] && PCLS[u.cls].sk ? [PCLS[u.cls].sk] : [])])]
     .map((k) => `<span class="chip sk" title="${SKILLS[k].d}（${SKILLS[k].u}）">★${SKILLS[k].n}</span>`)
-    .join('')}${u.vul ? `<span class="chip">伤药 ×${u.vul}</span>` : ''}</div>`;
-  el.querySelector('canvas').getContext('2d').drawImage(portrait(u), 0, 0, 200, 246);
+    .join('')}${passives}${u.vul ? `<span class="chip">伤药 ×${u.vul}</span>` : ''}</div>`;
+  el.querySelector('canvas').getContext('2d').drawImage(portrait(u, false, expr), 0, 0, 200, 246);
 }
 
 export function showTer(x, y) {
@@ -119,7 +145,7 @@ export function cbSet(a, d, fa, fd) {
   $('cb').style.display = 'grid';
   for (const c of $('cb').querySelectorAll('canvas')) {
     const u = ctxState.S.units.find((v) => v.id === c.dataset.u);
-    if (u) c.getContext('2d').drawImage(portrait(u, true), 0, 0, 208, 256);
+    if (u) c.getContext('2d').drawImage(portrait(u, true, unitExpr(u, true)), 0, 0, 208, 256);
   }
 }
 
@@ -130,7 +156,8 @@ export function showForecastUI(curWFn) {
   const fc = $('fc');
   showInfo(t);
   if (S.mode === 'healt') {
-    fc.innerHTML = `<table><tr><th class="pb">${esc(u.name)}</th><th></th><th class="pr" style="color:var(--green)">${esc(t.name)}</th></tr><tr><td class="big">${u.hp}</td><td class="l">HP</td><td class="big">${t.hp} → ${Math.min(
+    fc.innerHTML = `<div class="fc-heads"><canvas width="84" height="104" data-u="${u.id}" data-e="happy"></canvas><span class="fc-vs" style="color:var(--green)">治疗</span><canvas width="84" height="104" data-u="${t.id}" data-e="${unitExpr(t, false)}"></canvas></div>
+    <table><tr><th class="pb">${esc(u.name)}</th><th></th><th class="pr" style="color:var(--green)">${esc(t.name)}</th></tr><tr><td class="big">${u.hp}</td><td class="l">HP</td><td class="big">${t.hp} → ${Math.min(
       t.mhp,
       t.hp + WP.heal.heal + Math.floor(u.mag / 2)
     )}</td></tr></table><div class="hint">回复杖 · 点击目标确认</div>`;
@@ -143,12 +170,18 @@ export function showForecastUI(curWFn) {
     const ta = A.tr > 0 ? '<span class="adv">▲</span>' : A.tr < 0 ? '<span class="dis">▼</span>' : '';
     const td = D ? (D.tr > 0 ? '<span class="adv">▲</span>' : D.tr < 0 ? '<span class="dis">▼</span>' : '') : '';
     const after = (hp, o) => (!o ? hp : Math.max(0, hp - o.dmg * (o.x2 ? 2 : 1)));
-    fc.innerHTML = `<table><tr><th class="pb">${esc(u.name)}</th><th></th><th class="pr">${esc(t.name.split(' ').pop())}</th></tr>
+    const supLine =
+      A.sup && (A.sup.hit || A.sup.avo || A.sup.crit)
+        ? `<div class="hint" style="color:#2b639a">✦ 支援加成：命中 +${A.sup.hit} · 回避 +${A.sup.avo} · 必杀 +${A.sup.crit}（${esc(A.sup.partners.join('、'))}）</div>`
+        : '';
+    fc.innerHTML = `<div class="fc-heads"><canvas width="84" height="104" data-u="${u.id}" data-e="${unitExpr(u, true)}"></canvas><span class="fc-vs">VS</span><canvas width="84" height="104" data-u="${t.id}" data-e="${unitExpr(t, true)}"></canvas></div>
+    <table><tr><th class="pb">${esc(u.name)}</th><th></th><th class="pr">${esc(t.name.split(' ').pop())}</th></tr>
     <tr><td>${ico(w.t)} ${esc(w.n)}${ta}${A.eff ? ' <b class="adv">特效</b>' : ''}</td><td class="l">武器</td><td>${D ? `${ico(D.w.t)} ${esc(D.w.n)}${td}` : '—'}</td></tr>
     <tr><td class="big">${u.hp}<span class="l"> → ${after(u.hp, D)}</span></td><td class="l">HP</td><td class="big">${t.hp}<span class="l"> → ${after(t.hp, A)}</span></td></tr>
     <tr><td class="big">${A.dmg}${A.x2 ? '<span class="x2">×2</span>' : ''}</td><td class="l">伤害</td><td class="big">${D ? D.dmg + (D.x2 ? '<span class="x2">×2</span>' : '') : '—'}</td></tr>
     <tr><td class="big">${A.hit}</td><td class="l">命中</td><td class="big">${D ? D.hit : '—'}</td></tr>
     <tr><td class="big">${A.crit}</td><td class="l">必杀</td><td class="big">${D ? D.crit : '—'}</td></tr></table>
+    ${supLine}
     ${sigOf(u, w) ? `<div class="hint" style="color:#7a5414">★ 奥义「${esc(sigOf(u, w).n)}」发动率 ${sigRate(u)}%（伤害 ×1.5）</div>` : ''}
     <div class="hint">${S.targets.length > 1 ? '方向键切换目标 · ' : ''}${
       nv > 1 ? '<button id="sw" style="min-height:32px;padding:3px 10px;font-size:13px">换武器 (Q)</button> · ' : ''
@@ -162,6 +195,10 @@ export function showForecastUI(curWFn) {
         sfx.sel();
       };
     }
+  }
+  for (const c of fc.querySelectorAll('canvas[data-u]')) {
+    const cu = ctxState.S.units.find((v) => v.id === c.dataset.u);
+    if (cu) c.getContext('2d').drawImage(portrait(cu, false, c.dataset.e || 'normal'), 0, 0, 84, 104);
   }
   const p = tilePos(t.x, t.y);
   fc.style.display = 'block';

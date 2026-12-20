@@ -11,15 +11,19 @@ export function H(x, z) {
   const tx = Math.floor(x);
   const tz = Math.floor(z);
 
-  for (let dz = -2; dz <= 2; dz++) {
-    for (let dx = -2; dx <= 2; dx++) {
+  for (let dz = -1; dz <= 1; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
       const mx = tx + dx;
       const mz = tz + dz;
       if (!inb(mx, mz) || ctxState.MAP[mz][mx] !== 'M') continue;
-      const d = Math.hypot(x - mx - 0.5, z - mz - 0.5);
-      if (d < 1.2) {
-        const ridge = 1 + 0.14 * Math.sin(mx * 3.1 + mz * 2.3 + x * 4.2) * Math.cos(z * 3.7);
-        h = Math.max(h, 1.05 * ridge * Math.pow(1 - (d / 1.2) ** 2, 1.45));
+      // Sharp angular ridge footing under 3D faceted crag meshes (no puffy round domes)
+      const rx = Math.abs(x - mx - 0.5);
+      const rz = Math.abs(z - mz - 0.5);
+      const cheb = Math.max(rx, rz) * 0.72 + Math.hypot(rx, rz) * 0.28;
+      if (cheb < 0.92) {
+        const crease = 0.85 + 0.22 * Math.abs(Math.sin(x * 3.8 + z * 2.1) * Math.cos(z * 4.3 - x * 1.7));
+        const cone = Math.max(0, 1 - cheb / 0.92);
+        h = Math.max(h, 0.44 * crease * Math.pow(cone, 1.25));
       }
     }
   }
@@ -130,27 +134,43 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
       let wSand = 0;
       let wWater = 0;
       let wForest = 0;
+      let wScorch = 0;
 
       for (const [ch, weight] of corners) {
-        if (ch === 'S' || ch === '#' || ch === 'G' || ch === 'T' || ch === 'P' || ch === 'B') wStone += weight;
-        else if (ch === 'M') wRock += weight;
-        else if (ch === 'D') wSand += weight;
-        else if (ch === 'W') wWater += weight;
-        else if (ch === 'F') {
+        if (ch === 'S' || ch === '#' || ch === 'G' || ch === 'T' || ch === 'P' || ch === 'B' || ch === 'C' || ch === 'c') {
+          wStone += weight;
+        } else if (ch === 'M') {
+          wRock += weight;
+        } else if (ch === 'D') {
+          wSand += weight;
+        } else if (ch === 'W') {
+          wWater += weight;
+        } else if (ch === 'F') {
           wBase += weight;
           wForest += weight;
         } else if (ch === 'V') {
           wBase += weight * 0.55;
           wStone += weight * 0.45;
+        } else if (ch === 'R') {
+          wRock += weight * 0.6;
+          wScorch += weight;
         } else {
           wBase += weight;
         }
       }
 
+      // Compute local terrain slope so steep mountain foothills expose stratified cliff rock
       const elev = H(wx, wz);
-      const snowCap = elev > 0.65 && (themeKey === 'snow' || themeKey === 'grass' || themeKey === 'ford')
-        ? clamp((elev - 0.65) / 0.35, 0, 0.85)
-        : 0;
+      const slopeX = (H(wx + 0.08, wz) - H(wx - 0.08, wz)) / 0.16;
+      const slopeZ = (H(wx, wz + 0.08) - H(wx, wz - 0.08)) / 0.16;
+      const slope = Math.hypot(slopeX, slopeZ);
+      const steepRock = clamp((slope - 0.32) * 1.4, 0, 0.85);
+
+      // Only subtle snow dusting on alpine snow maps at gentle ridge ledges (never white balls on grass/ford)
+      const snowCap =
+        themeKey === 'snow' && elev > 0.25 && slope < 0.55
+          ? clamp((elev - 0.25) / 0.22, 0, 0.65)
+          : 0;
 
       // Blend albedo, roughness, height
       let r =
@@ -186,15 +206,29 @@ function buildBlendedTerrainMaps(cols, rows, themeKey) {
         tex.sand.h[sIdx] * wSand +
         0.2 * wWater;
 
-      // Forest floor moss/shadow darkening
-      if (wForest > 0.05) {
-        const fk = 1 - wForest * 0.18;
-        r *= fk;
-        g *= fk * 1.03;
-        b *= fk * 0.92;
+      if (steepRock > 0.02) {
+        r = r * (1 - steepRock) + tex.rock.alb[sp] * 0.88 * steepRock;
+        g = g * (1 - steepRock) + tex.rock.alb[sp + 1] * 0.88 * steepRock;
+        b = b * (1 - steepRock) + tex.rock.alb[sp + 2] * 0.9 * steepRock;
+        hv = hv * (1 - steepRock) + tex.rock.h[sIdx] * steepRock;
       }
 
-      // Snow peak blending on high mountains
+      if (wScorch > 0.05) {
+        const sk = 1 - wScorch * 0.55;
+        r *= sk;
+        g *= sk * 0.92;
+        b *= sk * 0.88;
+      }
+
+      // Forest floor moss/shadow darkening
+      if (wForest > 0.05) {
+        const fk = 1 - wForest * 0.14;
+        r *= fk;
+        g *= fk * 1.04;
+        b *= fk * 0.93;
+      }
+
+      // Snow ridge blending on snow maps
       if (snowCap > 0) {
         r = r * (1 - snowCap) + tex.snow.alb[sp] * snowCap;
         g = g * (1 - snowCap) + tex.snow.alb[sp + 1] * snowCap;

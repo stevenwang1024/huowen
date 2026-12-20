@@ -6,6 +6,7 @@ import {
   IMG,
   VALID_EXPRS,
   portrait,
+  drawPortraitFit,
   preloadChapterExpressions,
   preloadExpressionPortrait,
   getExpressionPortraitSync,
@@ -134,7 +135,7 @@ function renderVnPortrait(canvas, src, isSameSpeaker, expr) {
     canvas.classList.remove('in', 'expr-hop', 'expr-tremble', 'expr-swap');
     void canvas.offsetWidth;
     g.clearRect(0, 0, 416, 512);
-    g.drawImage(src, 0, 0, 416, 512);
+    drawPortraitFit(g, src, 416, 512);
     if (expr === 'angry' || expr === 'hurt') {
       canvas.classList.add('expr-tremble');
     } else if (expr === 'happy' || expr === 'surprised') {
@@ -144,7 +145,7 @@ function renderVnPortrait(canvas, src, isSameSpeaker, expr) {
     }
   } else {
     g.clearRect(0, 0, 416, 512);
-    g.drawImage(src, 0, 0, 416, 512);
+    drawPortraitFit(g, src, 416, 512);
     canvas.classList.remove('in', 'expr-hop', 'expr-tremble', 'expr-swap');
     void canvas.offsetWidth;
     canvas.classList.add('in');
@@ -212,7 +213,7 @@ export async function story(lines) {
     const expr = VALID_EXPRS.includes(rawExpr) ? rawExpr : 'normal';
 
     // Ensure expression image probed if dynamically called outside chapter preload
-    if (who && expr !== 'normal') {
+    if (who) {
       await preloadExpressionPortrait(who, expr);
     }
 

@@ -1,4 +1,4 @@
-import { TER0, THEME, DIFF, SK, TS } from '../../data/constants.js';
+import { TER0, THEME, DIFF, GAME_MODES, SK, TS } from '../../data/constants.js';
 import { CHS } from '../../data/chapters.js';
 import { CLS } from '../../data/skills.js';
 import { WP } from '../../data/weapons.js';
@@ -10,6 +10,7 @@ export const ctxState = {
   CHI: 0,
   DF: DIFF.normal,
   DK: 'normal',
+  MODE: 'classic',
   COLS: 16,
   ROWS: 11,
   MAP: [],
@@ -32,10 +33,24 @@ try {
     ctxState.DK = savedDiff;
     ctxState.DF = DIFF[savedDiff];
   }
+  const savedMode = localStorage.getItem('hw_mode') || 'classic';
+  if (GAME_MODES[savedMode]) {
+    ctxState.MODE = savedMode;
+  }
 } catch {
   // ignore
 }
 ctxState.SELCH = Math.min(ctxState.PROG, CHS.length - 1);
+
+export function setGameMode(mode) {
+  if (!GAME_MODES[mode]) return;
+  ctxState.MODE = mode;
+  try {
+    localStorage.setItem('hw_mode', mode);
+  } catch {
+    // ignore
+  }
+}
 
 export function saveProg(n) {
   if (n > ctxState.PROG) {

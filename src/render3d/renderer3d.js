@@ -38,7 +38,7 @@ export function init3D() {
   R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   R.outputColorSpace = THREE.SRGBColorSpace;
   R.toneMapping = THREE.ACESFilmicToneMapping;
-  R.toneMappingExposure = 1.08;
+  R.toneMappingExposure = 1.18;
   R.shadowMap.enabled = true;
   R.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -51,16 +51,16 @@ export function init3D() {
   box.insertBefore(hud, el.nextSibling);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(th.fog, th.fogNear || 28, th.fogFar || 68);
+  scene.fog = new THREE.Fog(th.fog, th.fogNear || 32, th.fogFar || 82);
 
   const cam = new THREE.PerspectiveCamera(32, 1.45, 0.1, 220);
 
-  // 3-Point Atmospheric Lighting: Hemisphere + Main Sun Shadow Light + Rim Edge Light
-  const hemi = new THREE.HemisphereLight(th.hemiSky || 0xfff4df, th.hemiGround || 0x50603c, 0.92);
+  // Crisp Three Houses-style 3-Point Atmospheric Lighting: Sky Hemisphere + Sculpting Sun + Cool/Warm Rim
+  const hemi = new THREE.HemisphereLight(th.hemiSky || 0xebf6ff, th.hemiGround || 0x627348, 1.15);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(th.sunColor || 0xffe9c4, th.sunIntensity || 2.1);
-  sun.position.set(cols * 0.2 - 7, 16, rows * 0.2 - 5);
+  const sun = new THREE.DirectionalLight(th.sunColor || 0xfff5e0, th.sunIntensity || 2.6);
+  sun.position.set(cols * 0.18 - 8, 18, rows * 0.15 - 6);
   sun.target.position.set(cols / 2, 0, rows / 2);
   sun.castShadow = true;
   const shadowSpan = Math.max(cols, rows) * 0.85;
@@ -73,12 +73,12 @@ export function init3D() {
     far: 55,
   });
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.bias = -0.0006;
+  sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
-  const rim = new THREE.DirectionalLight(th.rimColor || 0x9ec5ff, 0.65);
-  rim.position.set(cols + 8, 9, rows + 8);
+  const rim = new THREE.DirectionalLight(th.rimColor || 0xaad4ff, 0.78);
+  rim.position.set(cols + 9, 10, rows + 9);
   scene.add(rim);
 
   // Blended PBR Terrain & Water

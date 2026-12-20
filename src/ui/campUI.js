@@ -1,19 +1,34 @@
-import { SK, SN, SKIN, BOOK_COST, TRAIN_COST, WUP_COST, PROM_LV } from '../../data/constants.js';
+import { SK, SN, SKIN, BOOK_COST, TRAIN_COST, WUP_COST, PROM_LV, MAX_TRAIN_PER_CH } from '../../data/constants.js';
 import { PCLS, COPT, SKILLS } from '../../data/skills.js';
 import { WP, PROMW } from '../../data/weapons.js';
+import { SUPPORT_BONUSES, SUPPORT_RANK_NAMES } from '../../data/supports.js';
 import { ctxState, esc, wps } from '../engine/state.js';
-import { getCamp, cu, cn, saveCamp, saveParty, setClass, doPromote } from '../engine/camp.js';
+import {
+  getCamp,
+  cu,
+  cn,
+  saveCamp,
+  saveParty,
+  setClass,
+  doPromote,
+  getTrainLeft,
+  useTrainCharge,
+} from '../engine/camp.js';
+import { getSupportsForUnit, unlockSupportRank } from '../engine/supports.js';
 import { sfx } from '../audio/sfx.js';
+import { MUS } from '../audio/bgm.js';
 import { portrait, clearArt } from './assets.js';
+import { story } from './vn.js';
 
 const $ = (id) => document.getElementById(id);
 
 let campSel = 0;
+let campTab = 'equip'; // 'equip' | 'support'
 let campRes = null;
 let campMsg = '';
 
 function campUnits() {
-  return ctxState.S.units.filter((u) => u.team === 'p');
+  return ctxState.S.units.filter((u) => u.team === 'p' && u.hp > 0);
 }
 
 export function openCamp() {
@@ -21,27 +36,85 @@ export function openCamp() {
     campRes = r;
     ctxState.S.mode = 'camp';
     campSel = 0;
+    campTab = 'equip';
     campMsg = '';
     $('camp').style.display = 'flex';
     drawCamp();
   });
 }
 
+function renderSupportPanel(u) {
+  const list = getSupportsForUnit(u.name);
+  if (!list.length) {
+    return `<div class="sec"><h4>支援对话</h4><p class="muted">${esc(u.name)} 暂无已收录的支援对象。</p></div>`;
+  }
+  return `<div class="sec">
+    <h4>支援对话 · 羁绊等级 <span class="muted">（战场内 3 格范围内提供命中/回避/必杀加成；并肩作战或治疗可提升羁绊）</span></h4>
+    <div class="sup-list">${list
+      .map((item) => {
+        const b = SUPPORT_BONUSES[item.rank];
+        const bonusTxt = item.rank
+          ? `命中 +${b.hit} · 回避 +${b.avo} · 必杀 +${b.crit}`
+          : '尚未建立支援等级';
+        const pct = Math.min(100, Math.round((item.pts / item.nextGoal) * 100));
+        const unlockBtn = item.unlockable
+          ? `<button class="sup-go" data-sup-partner="${esc(item.partner)}" data-sup-rank="${item.unlockable}" data-sup-unlock="1">★ 观看 ${item.unlockableName} 支援对话（升级！）</button>`
+          : item.rank >= 3
+            ? `<span class="sup-max">✦ 羁绊已达最高 A 级</span>`
+            : `<span class="muted">距离 ${SUPPORT_RANK_NAMES[item.rank + 1]} 级：${item.pts} / ${item.nextGoal}</span>`;
+        const replays = [];
+        for (let rk = 1; rk <= item.rank; rk++) {
+          replays.push(
+            `<button class="sup-re" data-sup-partner="${esc(item.partner)}" data-sup-rank="${rk}">重温 ${SUPPORT_RANK_NAMES[rk]}</button>`
+          );
+        }
+        return `<div class="sup-card ${item.unlockable ? 'ready' : ''}">
+          <div class="sup-top">
+            <div><b>${esc(u.name)} × ${esc(item.partner)}</b> <span class="sup-title">「${esc(item.title)}」</span></div>
+            <span class="sup-rank r${item.rank}">${item.rank ? `Rank ${item.rankName}` : '未解锁'}</span>
+          </div>
+          <div class="sup-bonus">${bonusTxt}</div>
+          <div class="sup-bar"><i style="width:${pct}%"></i></div>
+          <div class="sup-act">${unlockBtn}${replays.join('')}</div>
+        </div>`;
+      })
+      .join('')}</div>
+  </div>`;
+}
+
 export function drawCamp() {
   const CAMP = getCamp();
   const CH = ctxState.CH;
   const us = campUnits();
+  if (campSel >= us.length) campSel = 0;
   const u = us[campSel];
   const c = cu(u.name);
   const el = $('camp');
   const wpl = wps(u).filter((w) => w.t !== 'staff');
+  const trainLeft = getTrainLeft(ctxState.CHI);
 
-  el.innerHTML = `<div class="ch"><b>出击准备 · ${esc(CH.n)}「${esc(CH.t)}」</b><span class="pts">军功 <b>${CAMP.pts}</b></span><button id="cGo" class="go">出击 ▶</button></div>
+  // Count total unlockable supports across roster for badge indicator
+  const totalReadySup = us.reduce(
+    (acc, v) => acc + getSupportsForUnit(v.name).filter((s) => s.unlockable).length,
+    0
+  );
+  const unitReadySup = getSupportsForUnit(u.name).filter((s) => s.unlockable).length;
+
+  el.innerHTML = `<div class="ch"><b>出击准备 · ${esc(CH.n)}「${esc(CH.t)}」</b>
+    <div class="ctabs">
+      <button data-tab="equip" class="${campTab === 'equip' ? 'sel' : ''}">整备养成</button>
+      <button data-tab="support" class="${campTab === 'support' ? 'sel' : ''}">支援对话${
+        totalReadySup ? ` <span class="sup-dot">${Math.ceil(totalReadySup / 2)}</span>` : ''
+      }</button>
+    </div>
+    <span class="pts">军功 <b>${CAMP.pts}</b></span><button id="cGo" class="go">出击 ▶</button></div>
   <div class="cb2"><div class="ul">${us
-    .map(
-      (v, i) =>
-        `<button data-u="${i}" class="${i === campSel ? 'sel' : ''}"><canvas width="104" height="128" data-p="${i}"></canvas><span>${esc(v.name)}<small>Lv ${v.lv} · ${esc(cn(v))}</small></span></button>`
-    )
+    .map((v, i) => {
+      const hasReady = getSupportsForUnit(v.name).some((s) => s.unlockable);
+      return `<button data-u="${i}" class="${i === campSel ? 'sel' : ''}"><canvas width="104" height="128" data-p="${i}"></canvas><span>${esc(
+        v.name
+      )}${hasReady ? ' <b style="color:#ffd34a">✦</b>' : ''}<small>Lv ${v.lv} · ${esc(cn(v))}</small></span></button>`;
+    })
     .join('')}</div>
   <div class="det">
    <div class="sec top"><canvas width="208" height="256" id="cP"></canvas><div><div class="nm">${esc(u.name)}</div><div class="cls">${u.prom ? '★ ' : ''}${esc(cn(u))} · Lv ${u.lv} · EXP ${u.exp}${
@@ -50,18 +123,28 @@ export function drawCamp() {
     <div class="stats">${['hp', 'str', 'mag', 'dex', 'spd', 'lck', 'def', 'res', 'mov']
       .map((k) => `<div><span>${SN[k]}</span><b>${k === 'hp' ? u.mhp : u[k]}</b></div>`)
       .join('')}</div>
-    <div class="row"><button id="cTrain" ${CAMP.pts < TRAIN_COST || u.lv >= 20 ? 'disabled' : ''}>特训 +50 EXP（${TRAIN_COST} 军功）</button></div></div></div>
+    <div class="row">
+      <button id="cTrain" ${CAMP.pts < TRAIN_COST || u.lv >= 20 || trainLeft <= 0 ? 'disabled' : ''}>特训 +50 EXP（${TRAIN_COST} 军功 · 本章剩余 ${trainLeft}/${MAX_TRAIN_PER_CH} 次）</button>
+      ${
+        campTab === 'equip' && unitReadySup
+          ? `<button data-tab="support" class="sup-jump">✦ 有可解锁支援对话（${unitReadySup}）</button>`
+          : ''
+      }
+    </div></div></div>
    ${campMsg ? `<div class="msg">${campMsg}</div>` : ''}
-   <div class="sec"><h4>职业</h4><div class="row">${COPT[u.name]
-     .map(
-       (k) =>
-         `<button data-c="${k}" class="${u.cls === k ? 'sel' : ''}" title="${esc(PCLS[k].d)}">${esc(
-           u.prom ? PCLS[k].pn : PCLS[k].n
-         )}<small>${esc(PCLS[k].d)}</small></button>`
-     )
-     .join('')}</div></div>
+   ${
+     campTab === 'support'
+       ? renderSupportPanel(u)
+       : `<div class="sec"><h4>职业</h4><div class="row">${(COPT[u.name] || [u.cls])
+           .map(
+             (k) =>
+               `<button data-c="${k}" class="${u.cls === k ? 'sel' : ''}" title="${esc(PCLS[k].d)}">${esc(
+                 u.prom ? PCLS[k].pn : PCLS[k].n
+               )}<small>${esc(PCLS[k].d)}</small></button>`
+           )
+           .join('')}</div></div>
    <div class="sec"><h4>技能 <span class="muted">（最多装备 2 个${
-     PCLS[u.cls].sk ? `，职业自带「${SKILLS[PCLS[u.cls].sk].n}」` : ''
+     PCLS[u.cls] && PCLS[u.cls].sk ? `，职业自带「${SKILLS[PCLS[u.cls].sk].n}」` : ''
    }）</span></h4><div class="row">${
      c.learn.length
        ? c.learn
@@ -97,7 +180,8 @@ export function drawCamp() {
      .join('')}</div></div>
    <div class="sec"><h4>皮肤</h4><div class="row">${SKIN.map(
      (s, i) => `<button data-k="${i}" class="${(u.skin || 0) === i ? 'sel' : ''}">${s.n}</button>`
-   ).join('')}</div></div>
+   ).join('')}</div></div>`
+   }
   </div></div>`;
   el.querySelectorAll('canvas[data-p]').forEach((cv) =>
     cv.getContext('2d').drawImage(portrait(us[+cv.dataset.p]), 0, 0, 104, 128)
@@ -105,7 +189,7 @@ export function drawCamp() {
   $('cP').getContext('2d').drawImage(portrait(u), 0, 0, 208, 256);
 }
 
-function campAct(e) {
+async function campAct(e) {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const CAMP = getCamp();
@@ -122,6 +206,30 @@ function campAct(e) {
     const r = campRes;
     campRes = null;
     if (r) r();
+    return;
+  }
+  if (b.dataset.tab) {
+    campTab = b.dataset.tab;
+    sfx.sel();
+    drawCamp();
+    return;
+  }
+  if (b.dataset.supPartner && b.dataset.supRank) {
+    const partner = b.dataset.supPartner;
+    const rank = +b.dataset.supRank;
+    const isUnlock = !!b.dataset.supUnlock;
+    const item = getSupportsForUnit(u.name).find((s) => s.partner === partner);
+    if (item && item.scenes && item.scenes[rank]) {
+      sfx.ok();
+      await story(item.scenes[rank]);
+      MUS.play('prep');
+      if (isUnlock && unlockSupportRank(u.name, partner, rank)) {
+        const bns = SUPPORT_BONUSES[rank];
+        campMsg = `✦ ${esc(u.name)} 与 ${esc(partner)} 的支援等级提升至 <b>${SUPPORT_RANK_NAMES[rank]}</b>！（3 格内命中 +${bns.hit} / 回避 +${bns.avo} / 必杀 +${bns.crit}）`;
+        sfx.lv();
+      }
+      drawCamp();
+    }
     return;
   }
   if (b.dataset.u != null) {
@@ -164,7 +272,14 @@ function campAct(e) {
     c.skin = u.skin;
     clearArt(u);
   } else if (b.id === 'cTrain') {
+    if (getTrainLeft(ctxState.CHI) <= 0) {
+      campMsg = `本章特训次数已用完（每章上限 ${MAX_TRAIN_PER_CH} 次）`;
+      sfx.no();
+      drawCamp();
+      return;
+    }
     CAMP.pts -= TRAIN_COST;
+    useTrainCharge(ctxState.CHI);
     u.exp += 50;
     const up = [];
     while (u.exp >= 100 && u.lv < 20) {

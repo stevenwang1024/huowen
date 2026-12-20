@@ -121,6 +121,39 @@ function paintTile(g, x, y, c, r) {
     g.fill();
     return;
   }
+  if (c === 'R') {
+    g.fillStyle = th.base;
+    g.fillRect(px, py, TS, TS);
+    g.fillStyle = '#3a322d';
+    g.beginPath();
+    g.ellipse(px + 24, py + 28, 18, 12, 0, 0, 7);
+    g.fill();
+    g.strokeStyle = '#1c1816';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(px + 12, py + 32);
+    g.lineTo(px + 22, py + 16);
+    g.moveTo(px + 26, py + 18);
+    g.lineTo(px + 36, py + 34);
+    g.stroke();
+    g.fillStyle = '#ff6a2b';
+    g.beginPath();
+    g.arc(px + 24, py + 26, 4, 0, 7);
+    g.fill();
+    return;
+  }
+  if (c === 'C' || c === 'c') {
+    g.fillStyle = '#b9b09e';
+    g.fillRect(px, py, TS, TS);
+    g.fillStyle = c === 'C' ? '#8c5628' : '#5e4630';
+    g.fillRect(px + 12, py + 18, 24, 16);
+    g.strokeStyle = c === 'C' ? '#e8c456' : '#7a7a7a';
+    g.lineWidth = 2;
+    g.strokeRect(px + 12, py + 18, 24, 16);
+    g.fillStyle = c === 'C' ? '#ffe072' : '#444';
+    g.fillRect(px + 21, py + 23, 6, 5);
+    return;
+  }
   if (c === 'V') {
     g.fillStyle = th.base;
     g.fillRect(px, py, TS, TS);

@@ -120,6 +120,31 @@ canvas#map{display:block;width:100%;height:auto;cursor:pointer;touch-action:mani
 .camp .row.bk button:disabled small.ef{color:inherit}
 .camp .msg{background:#c39a4e30;border:1px solid #c39a4e80;border-radius:8px;padding:5px 10px;color:#ffe9a8}
 .chip.sk{background:#e9d8ff;border-color:#8a6ab8}
+.chip.boss-sk{background:#fce2d8;border-color:#b84a34;color:#6e1f14;font-weight:700}
+.fc-heads{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #b08d4c66}
+.fc-heads canvas{width:54px;height:66px;border-radius:7px;border:1.5px solid #8a6a32;background:#d8d0be}
+.fc-vs{font:900 18px "Noto Serif SC",serif;color:#8a4822;letter-spacing:.08em}
+.camp .ctabs{display:flex;gap:6px}
+.camp .ctabs button{min-height:34px;padding:4px 12px;font-size:13px;background:#0006;color:var(--paper);border-color:#c39a4e60;box-shadow:none}
+.camp .ctabs button.sel{background:linear-gradient(#f6eedb,#dccaa3);color:var(--ink);border-color:#8a6a32}
+.sup-dot{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#d94e3b;color:#fff;font-size:11px;font-weight:700;margin-left:3px}
+.sup-jump{background:linear-gradient(#5a3f18,#3a2810)!important;border-color:#e6c784!important;color:#ffe69a!important}
+.sup-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-top:6px}
+.sup-card{background:#0006;border:1px solid #c39a4e50;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.sup-card.ready{border-color:#ffd34a;background:linear-gradient(135deg,#2a2312c8,#151b24d8);box-shadow:0 0 14px #ffd34a26}
+.sup-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sup-title{font-size:12px;color:#cdbf9f}
+.sup-rank{font:700 12px "Noto Serif SC",serif;padding:2px 8px;border-radius:999px;background:#262e36;color:#b8c4d0;border:1px solid #6b7684}
+.sup-rank.r1{background:#243a58;color:#b8dcff;border-color:#5a8fd6}
+.sup-rank.r2{background:#3c2a5a;color:#e0c4ff;border-color:#9e6ee0}
+.sup-rank.r3{background:#5a3b14;color:#ffe494;border-color:#e8b84a}
+.sup-bonus{font-size:12px;color:#d6e4c8}
+.sup-bar{height:7px;background:#0008;border-radius:999px;overflow:hidden}
+.sup-bar i{display:block;height:100%;background:linear-gradient(90deg,#c39a4e,#ffe08a);border-radius:999px}
+.sup-act{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:2px}
+.sup-act .sup-go{min-height:32px;padding:4px 10px;font-size:12px;background:linear-gradient(#f6e2a8,#d4a84e);color:#2a1904;border-color:#ffe494;box-shadow:none}
+.sup-act .sup-re{min-height:28px;padding:2px 9px;font-size:12px;background:#0007;color:#e6dcc4;border-color:#c39a4e60;box-shadow:none}
+.sup-max{font-size:12px;color:#ffe08a;font-weight:700}
 #ep{white-space:pre-line}
 .pick{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 auto 10px;max-width:640px}
 .pick button{min-height:38px;padding:5px 12px;font-size:14px;background:#0008;color:#f3ead6;border-color:#c39a4e80;box-shadow:none}

@@ -1,36 +1,70 @@
 import { SIG } from '../../data/skills.js';
 import { ctxState, clamp, md, mtOf, terAt, atkW, inR } from './state.js';
 import { hasSkill } from './pathfinding.js';
+import { supportBonusFor } from './supports.js';
 
 export const BEATS = { sword: 'axe', axe: 'lance', lance: 'sword' };
 
 export const tri = (a, b) => (!a || !b ? 0 : BEATS[a.t] === b.t ? 1 : BEATS[b.t] === a.t ? -1 : 0);
 
-export function calc(a, aw, d, dw, dx, dy) {
+export const hasBossPassive = (u, id) => !!(u && u.bossPassives && u.bossPassives.some((p) => p.id === id));
+
+export function calc(a, aw, d, dw, dx, dy, ax = a.x, ay = a.y) {
   const tr = tri(aw, dw);
   const ter = mtOf(d) === 'fly' ? { avo: 0, def: 0 } : terAt(dx, dy);
-  const eff = !!(aw.eff && aw.eff.includes(mtOf(d)));
-  const pow =
-    (aw.mag ? a.mag : a.str) +
-    (aw.mt + ((a.wup && a.wup[aw.id]) || 0)) * (eff ? 3 : 1) +
-    tr +
-    (hasSkill(a, 'might') ? 3 : 0);
-  const dmg = Math.max(0, pow - ((aw.mag ? d.res : d.def) + ter.def) - (hasSkill(d, 'guard') ? 3 : 0));
+
+  // Check weapon effectiveness & Boss passive overrides
+  let eff = !!(aw.eff && aw.eff.includes(mtOf(d)));
+  if (eff && mtOf(d) === 'fly' && hasBossPassive(d, 'sky_shield')) {
+    eff = false; // 扎哈德「苍穹护盾」免疫弓箭飞行特效
+  }
+  const effMult = eff ? (hasBossPassive(d, 'armor_wall') ? 1.5 : 3) : 1; // 格伦瓦尔德「重甲壁垒」压低至 1.5×
+
+  // C / B / A Support combat bonuses within 3 tiles
+  const supA = supportBonusFor(a, ax, ay);
+  const supD = supportBonusFor(d, dx, dy);
+
+  const wMt = aw.mt + ((a.wup && a.wup[aw.id]) || 0);
+  const pow = (aw.mag ? a.mag : a.str) + Math.round(wMt * effMult) + tr + (hasSkill(a, 'might') ? 3 : 0);
+  let dmg = Math.max(
+    0,
+    pow -
+      ((aw.mag ? d.res : d.def) + ter.def) -
+      (hasSkill(d, 'guard') ? 3 : 0) -
+      (!aw.mag && hasBossPassive(d, 'sky_shield') ? 2 : 0)
+  );
+  if (aw.mag && hasBossPassive(d, 'soul_ward')) {
+    dmg = Math.floor(dmg * 0.5); // 伊索尔德「蚀魂结界」受到魔法伤害减半
+  }
+
   const hit = clamp(
     aw.hit +
       a.dex * 2 +
       Math.floor(a.lck / 2) +
-      tr * 15 -
-      (d.spd * 2 + d.lck + ter.avo) +
+      tr * 15 +
+      supA.hit -
+      (d.spd * 2 + d.lck + ter.avo + supD.avo + (hasBossPassive(d, 'cold_edge') ? 10 : 0)) +
       (a.team === 'e' ? ctxState.DF.ehit : 0) +
       (hasSkill(a, 'aim') ? 15 : 0) -
       (hasSkill(d, 'wind') ? 15 : 0),
     0,
     100
   );
-  const crit = hasSkill(d, 'lucky')
+
+  const critImmune = hasSkill(d, 'lucky') || hasBossPassive(d, 'soul_ward');
+  const crit = critImmune
     ? 0
-    : clamp(aw.crit + Math.floor(a.dex / 2) - d.lck + (hasSkill(a, 'keen') ? 15 : 0), 0, 100);
+    : clamp(
+        aw.crit +
+          Math.floor(a.dex / 2) -
+          d.lck +
+          supA.crit +
+          (hasSkill(a, 'keen') ? 15 : 0) +
+          (hasBossPassive(a, 'cold_edge') ? 15 : 0),
+        0,
+        100
+      );
+
   return {
     dmg,
     hit,
@@ -39,6 +73,7 @@ export function calc(a, aw, d, dw, dx, dy) {
     w: aw,
     eff,
     tr,
+    sup: supA,
   };
 }
 
@@ -46,8 +81,8 @@ export function forecast(a, aw, d, ax = a.x, ay = a.y) {
   const dist = md(ax, ay, d.x, d.y);
   const dw = atkW(d).find((w) => inR(w, dist)) || null;
   return {
-    a: calc(a, aw, d, dw, d.x, d.y),
-    d: dw ? calc(d, dw, a, aw, ax, ay) : null,
+    a: calc(a, aw, d, dw, d.x, d.y, ax, ay),
+    d: dw ? calc(d, dw, a, aw, ax, ay, d.x, d.y) : null,
   };
 }
 

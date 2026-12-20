@@ -1,9 +1,9 @@
-import { TS, SK, SN, PROM_LV, GAME_TITLE } from '../../data/constants.js';
+import { TS, SK, SN, PROM_LV, GAME_TITLE, GAME_MODES } from '../../data/constants.js';
 import { WP, WC, PROMW } from '../../data/weapons.js';
 import { SKILLS } from '../../data/skills.js';
 import { CHS } from '../../data/chapters.js';
 import { STORY } from '../../data/story.js';
-import { artOf } from '../../data/units.js';
+import { artOf, RECRUIT_PL } from '../../data/units.js';
 import {
   ctxState,
   setChapter,
@@ -28,9 +28,23 @@ import {
 } from './state.js';
 import { reach, ends, pathTo, rangeFrom, hasSkill, clearDangerCache } from './pathfinding.js';
 import { calc, bestW, validW, sigOf } from './combat.js';
-import { getCamp, saveCamp, saveParty, buildRoster, cn, doPromote, mkEnemy, registerClearArt } from './camp.js';
+import {
+  getCamp,
+  saveCamp,
+  saveParty,
+  buildRoster,
+  cn,
+  addW,
+  applyCamp,
+  doPromote,
+  mkEnemy,
+  markFallen,
+  markRecruited,
+  registerClearArt,
+} from './camp.js';
 import { snap, rewind as doRewind } from './snapshots.js';
-import { aiAct } from './ai.js';
+import { aiAct, activateGroup } from './ai.js';
+import { accrueNearbySupport } from './supports.js';
 import { beep, sfx } from '../audio/sfx.js';
 import { MUS } from '../audio/bgm.js';
 import { FX, fx, burst, motes, shake, flashScr } from '../render3d/fx2d.js';
@@ -65,8 +79,58 @@ function won() {
   const foes = alive().some((v) => v.team === 'e');
   const pend = (CH.rf || []).some((r) => !S.rfDone[r[0]]);
   if (w.t === 'rout') return !foes && !pend;
-  if (w.t === 'boss' || w.t === 'survive') return !alive().some((v) => v.boss) || (!foes && !pend);
+  if (w.t === 'boss') return !alive().some((v) => v.team === 'e' && v.boss) || (!foes && !pend);
+  if (w.t === 'survive') return !!S.bossKilled || (!foes && !pend);
   return false;
+}
+
+function setMapTile(x, y, ch) {
+  ctxState.MAP[y][x] = ch;
+  paintTerrain2D();
+  if (ctxState.use3D && G3.ok && G3.props && G3.props.updateTileProp) {
+    G3.props.updateTileProp(x, y, ch);
+  }
+}
+
+function availableTalksFor(u) {
+  const S = ctxState.S;
+  const CH = ctxState.CH;
+  if (!CH || !CH.talks || !CH.talks.length) return [];
+  const res = [];
+  for (let i = 0; i < CH.talks.length; i++) {
+    if (S.talkDone && S.talkDone[i]) continue;
+    const tk = CH.talks[i];
+    if (!tk.from.includes(u.name)) continue;
+    const target = alive().find(
+      (v) => v !== u && md(u.x, u.y, v.x, v.y) === 1 && (v.name === tk.target || v.name.split(' ').pop() === tk.target)
+    );
+    if (target) res.push({ idx: i, tk, target });
+  }
+  return res;
+}
+
+function grantMapReward(u, reward) {
+  if (!reward) return [];
+  const CAMP = getCamp();
+  const got = [];
+  if (reward.pts) {
+    CAMP.pts += reward.pts;
+    got.push(`军功 +${reward.pts}`);
+  }
+  if (reward.weapon && WP[reward.weapon]) {
+    addW(u, reward.weapon);
+    got.push(`武器「${WP[reward.weapon].n}」`);
+  }
+  if (reward.book && SKILLS[reward.book]) {
+    CAMP.books[reward.book] = (CAMP.books[reward.book] || 0) + 1;
+    got.push(`技能书「${SKILLS[reward.book].n}」`);
+  }
+  if (reward.vul) {
+    u.vul = (u.vul || 0) + reward.vul;
+    got.push(`伤药 ×${reward.vul}`);
+  }
+  saveCamp();
+  return got;
 }
 
 export function clearSel() {
@@ -183,9 +247,21 @@ function openMenu() {
   S.atk = null;
   S.heal = null;
   const opts = [];
+  const talks = availableTalksFor(u);
+  for (const item of talks) {
+    opts.push([`说得 · ${item.target.name.split(' ').pop()}`, () => talkUnit(u, item)]);
+  }
+  const tileCh = ctxState.MAP[u.y][u.x];
+  const vKey = `${u.x},${u.y}`;
+  if (tileCh === 'V' && !(S.visited && S.visited[K(u.x, u.y)])) {
+    opts.push(['访问村庄', () => visitVillage(u)]);
+  }
+  if (tileCh === 'C') {
+    opts.push(['开启宝箱', () => openChest(u)]);
+  }
   if (targetsFor(u, 'atk').length) opts.push(['攻击', () => startTarget('atk')]);
   if (u.wps.includes('heal') && targetsFor(u, 'heal').length) opts.push(['治疗', () => startTarget('heal')]);
-  if (CH.win.t === 'seize' && u.lord && ctxState.MAP[u.y][u.x] === 'G') opts.unshift(['压制', seize]);
+  if (CH.win.t === 'seize' && u.lord && tileCh === 'G') opts.unshift(['压制', seize]);
   if (u.vul && u.hp < u.mhp) opts.push([`伤药 (${u.vul})`, useVul]);
   opts.push(['待机', () => finish(u)]);
   m.innerHTML = opts.map((o, i) => `<button data-i="${i}" class="${i ? '' : 'k'}">${o[0]}</button>`).join('');
@@ -196,6 +272,112 @@ function openMenu() {
   m.style.display = 'flex';
   m.style.top = Math.max(4, Math.min(p.t - 10, $('stage').clientHeight - m.offsetHeight - 4)) + 'px';
   m.style.left = (p.l + TS * p.s * 1.2 + m.offsetWidth < W ? p.l + TS * p.s * 1.2 : p.l - m.offsetWidth - 6) + 'px';
+}
+
+export async function visitVillage(u) {
+  const S = ctxState.S;
+  const CH = ctxState.CH;
+  S.mode = 'busy';
+  clearSel();
+  const k = K(u.x, u.y);
+  S.visited[k] = 1;
+  const vData = CH.villages && CH.villages[`${u.x},${u.y}`];
+  sfx.lv();
+  fx({ k: 'pillar', x: u.x * TS + 24, y: u.y * TS + 24, c: '255,220,120', life: 0.9 });
+  if (ctxState.use3D && G3.ok) G3.combatCam.spawnPillar3D(u.x + 0.5, u.y + 0.5, 0xffe488, 0.9);
+  if (vData && vData.lines) {
+    await say(vData.lines);
+    S.mode = 'busy';
+  }
+  const got = grantMapReward(u, (vData && vData.reward) || { pts: 100 });
+  const txt = got.length ? got.join(' · ') : '军功 +100';
+  floatText(u, `访问：${txt}`, '#ffe488', 1);
+  log(`${u.name} 访问了村庄，获得 ${txt}`);
+  await wait(450);
+  finish(u);
+}
+
+export async function openChest(u) {
+  const S = ctxState.S;
+  const CH = ctxState.CH;
+  S.mode = 'busy';
+  clearSel();
+  const cData = CH.chests && CH.chests[`${u.x},${u.y}`];
+  setMapTile(u.x, u.y, 'c');
+  sfx.lv();
+  fx({ k: 'ring', x: u.x * TS + 24, y: u.y * TS + 24, r0: 6, r1: 36, c: '255,220,100', life: 0.7 });
+  motes(u.x * TS + 24, u.y * TS + 24, 18, '#ffe998', 1.0);
+  const got = grantMapReward(u, (cData && cData.reward) || { pts: 180 });
+  const label = (cData && cData.label) || '宝箱';
+  const txt = got.length ? got.join(' · ') : '军功 +180';
+  floatText(u, `${txt}`, '#ffd34a', 1);
+  log(`${u.name} 开启了${label}，获得 ${txt}`);
+  await wait(550);
+  finish(u);
+}
+
+export async function talkUnit(u, item) {
+  const S = ctxState.S;
+  S.mode = 'busy';
+  clearSel();
+  S.talkDone[item.idx] = 1;
+  await say(item.tk.lines);
+  S.mode = 'busy';
+  const t = item.target;
+  if (item.tk.recruit && t.team === 'e') {
+    const shortName = t.name.split(' ').pop();
+    const tpl = RECRUIT_PL[shortName];
+    t.team = 'p';
+    t.boss = 0;
+    t.name = shortName;
+    t.done = false;
+    t.exp = 0;
+    t.ai = 'charge';
+    if (tpl) {
+      t.gr = [...tpl.gr];
+      t.quote = tpl.quote;
+      t.unitId = tpl.unitId;
+    }
+    applyCamp(t);
+    clearArt(t);
+    markRecruited(shortName);
+    sfx.lv();
+    fx({ k: 'pillar', x: t.x * TS + 24, y: t.y * TS + 24, c: '130,200,255', life: 1.2 });
+    if (ctxState.use3D && G3.ok) G3.combatCam.spawnPillar3D(t.x + 0.5, t.y + 0.5, 0x70b8ff, 1.2);
+    floatText(t, '加入我军!', '#9fd0ff', 1);
+    log(`★ ${u.name} 说得了 ${shortName}，${shortName} 正式加入霜鸦骑团！`);
+    await wait(650);
+  }
+  finish(u);
+}
+
+export async function pillageTile(e, x, y, ch) {
+  const S = ctxState.S;
+  if (ch === 'V') {
+    setMapTile(x, y, 'R');
+    S.visited[K(x, y)] = 1;
+    sfx.crit();
+    burst(x * TS + 24, y * TS + 24, 16, 28, '#ff7a2a', 120, 0.8, 120, 3.2);
+    if (ctxState.use3D && G3.ok) G3.combatCam.spawnImpactBurst3D(x + 0.5, y + 0.5, 0xff6622, 24, true);
+    floatText(e, '村庄被焚毁!', '#ff7850', 1);
+    log(`⚠ ${e.name} 纵火焚毁了村庄！村庄化为焦土废墟，失去奖励。`);
+    await wait(550);
+  } else if (ch === 'C') {
+    setMapTile(x, y, 'c');
+    sfx.no();
+    floatText(e, '宝箱被夺!', '#ff9a60', 1);
+    log(`⚠ ${e.name} 抢先撬走了宝箱内的财宝！`);
+    await wait(450);
+  }
+}
+
+async function useEnemyVul(e) {
+  e.vul--;
+  const h = Math.min(10, e.mhp - e.hp);
+  e.hp += h;
+  await healFx(e, h);
+  log(`${e.name} 使用伤药，回复 ${h} HP`);
+  await wait(300);
 }
 
 export function bindMenuClick() {
@@ -294,8 +476,13 @@ export async function doHeal(u, t) {
   t.hp += h;
   await healFx(t, h);
   log(`${u.name} 为 ${t.name} 回复了 ${h} HP`);
+  if (u.team === 'p') {
+    accrueNearbySupport(u, 10, (x1, x2, res) => {
+      log(`✦ ${x1.name} 与 ${x2.name} 的羁绊加深（可在营地解锁 ${res.rankName} 支援）`);
+    });
+  }
   await wait(250);
-  await gainExp(u, 11);
+  if (u.team === 'p') await gainExp(u, 11);
 }
 
 function finish(u) {
@@ -778,8 +965,39 @@ async function strike(a, d, f, st) {
 export async function fight(a, d, aw) {
   const S = ctxState.S;
   const CH = ctxState.CH;
+  // Squad linked-defense: attacking any squad member activates their whole groupId
+  if (d.team === 'e' && d.groupId) activateGroup(d, log);
+  if (a.team === 'e' && a.groupId) activateGroup(a, log);
+
+  // Check character-specific versusTalk (宿敌交战专属台词)
+  let didVersus = false;
+  if (CH.versusTalk && CH.versusTalk.length) {
+    const aShort = a.name.split(' ').pop();
+    const dShort = d.name.split(' ').pop();
+    for (let i = 0; i < CH.versusTalk.length; i++) {
+      if (S.vTalkDone && S.vTalkDone[i]) continue;
+      const vt = CH.versusTalk[i];
+      if (
+        (vt.pair[0] === aShort && vt.pair[1] === dShort) ||
+        (vt.pair[1] === aShort && vt.pair[0] === dShort)
+      ) {
+        S.vTalkDone[i] = 1;
+        didVersus = true;
+        const bo = a.boss ? a : d.boss ? d : null;
+        if (bo) {
+          S.bossTalk = true;
+          S.bossBgm = true;
+          MUS.play('boss');
+        }
+        await say(vt.lines);
+        S.mode = 'busy';
+        break;
+      }
+    }
+  }
+
   const bo = a.boss ? a : d.boss ? d : null;
-  if (bo && !S.bossTalk) {
+  if (!didVersus && bo && !S.bossTalk) {
     S.bossTalk = true;
     S.bossBgm = true;
     MUS.play('boss');
@@ -823,6 +1041,10 @@ export async function fight(a, d, aw) {
   for (const u of [a, d]) if (u.hp <= 0) await die(u);
   if (S.over) return;
   if (p.hp > 0) {
+    accrueNearbySupport(p, 8, (x1, x2, res) => {
+      floatText(x1, `羁绊 ${res.rankName} 可解锁!`, '#9fd0ff');
+      log(`✦ ${x1.name} 与 ${x2.name} 的羁绊加深（可在营地解锁 ${res.rankName} 支援）`);
+    });
     const ld = e.lv - p.lv;
     let xp = 1;
     if (e.hp <= 0) xp = Math.round(Math.max(1, (31 + ld) / 3) + 20 + ld * 3 + (e.boss ? 40 : 0));
@@ -859,14 +1081,24 @@ export async function die(u) {
   });
   delete u.fade;
   u.flash = 0;
-  log(`${u.name} ${u.team === 'p' ? '撤退了' : '被击败'}`);
-  if (u.team === 'e') S.gain = (S.gain || 0) + (u.boss ? 120 : 20);
+  if (u.team === 'p') {
+    if (ctxState.MODE === 'classic' && !u.lord) {
+      markFallen(u.name);
+      log(`✝ ${u.name} 战死了（经典模式：永久退场）`);
+    } else {
+      log(`${u.name} 负伤撤退了（轻松模式：下章归队）`);
+    }
+  } else {
+    log(`${u.name} 被击败`);
+    S.gain = (S.gain || 0) + (u.boss ? 120 : 20);
+  }
   if (u.lord) {
     S.over = true;
     await gameOver(false);
     return;
   }
-  if (u.boss) {
+  if (u.boss && u.team === 'e') {
+    S.bossKilled = true;
     await say([[u, ctxState.CH.bossDie, 'hurt']]);
     S.mode = 'busy';
   }
@@ -1042,7 +1274,7 @@ export async function endTurn() {
   await banner('敌 军 回 合', 'e');
   await turnHeal('e');
   for (const e of S.units.filter((u) => u.team === 'e')) {
-    await aiAct(e, { showInfo, walk, fight });
+    await aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pillageTile, log });
     if (S.over) return;
     await sleep(60);
   }
@@ -1096,13 +1328,15 @@ export async function gameOver(win) {
   if (win) MUS.play('calm');
   $('eh').textContent = win ? '胜利' : '败北';
   const n = S.units.filter((u) => u.team === 'p' && u.hp > 0).length;
+  const totP = S.units.filter((u) => u.team === 'p').length;
+  const modeLabel = (GAME_MODES[ctxState.MODE] && GAME_MODES[ctxState.MODE].n) || '经典模式';
   const last = CHI === CHS.length - 1;
   $('ep').textContent = win
-    ? `${CH.n}「${CH.t}」完成 · 难度 ${ctxState.DF.n} · 用时 ${S.turn} 回合 · 存活 ${n} / 7 名队员` +
+    ? `${CH.n}「${CH.t}」完成 · ${ctxState.DF.n} / ${modeLabel} · 用时 ${S.turn} 回合 · 存活 ${n} / ${totP} 名队员` +
       (last ? ' · 全部章节通关！' : '') +
       '\n' +
       (S.reward || '')
-    : '塞蕾娜倒下了……霜鸦骑团被迫撤退。再试一次吧（可以在标题画面降低难度）。';
+    : '塞蕾娜倒下了……霜鸦骑团被迫撤退。再试一次吧（可以在标题画面调整难度或模式）。';
   $('bNext').style.display = win && !last ? '' : 'none';
   $('bRe').textContent = win ? '重玩本章' : '重新开始';
   $('end').style.display = 'grid';
@@ -1113,6 +1347,12 @@ export function rewind() {
     clearSel,
     clearSpriteCache: () => {
       for (const k in scache) delete scache[k];
+    },
+    syncMapTiles: (x, y, ch) => {
+      paintTerrain2D();
+      if (ctxState.use3D && G3.ok && G3.props && G3.props.updateTileProp) {
+        G3.props.updateTileProp(x, y, ch);
+      }
     },
     log,
     syncHud,
@@ -1144,8 +1384,13 @@ export async function initChapter(i = ctxState.CHI) {
     fl: [],
     over: false,
     bossTalk: false,
+    bossKilled: false,
     inspect: null,
     rfDone: {},
+    visited: {},
+    vTalkDone: {},
+    talkDone: {},
+    activatedGroups: {},
   };
   FX.length = 0;
   $('log').innerHTML = '';
@@ -1153,7 +1398,8 @@ export async function initChapter(i = ctxState.CHI) {
   $('end').style.display = 'none';
   $('chn').textContent = `${CH.n} · ${CH.t}`;
   document.title = `${GAME_TITLE} · ${CH.t}`;
-  $('dfn').textContent = ctxState.DF.n;
+  const modeShort = ctxState.MODE === 'classic' ? '经典' : '轻松';
+  $('dfn').textContent = `${ctxState.DF.n} · ${modeShort}`;
   syncHud();
   await startChapterFlow();
 }

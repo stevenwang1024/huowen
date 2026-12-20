@@ -14,6 +14,19 @@ const availablePortraits = new Set(assetManifest.portraits || []);
 
 export const VALID_EXPRS = ['normal', 'angry', 'sad', 'happy', 'surprised', 'hurt'];
 
+/* Aspect-preserving bottom-aligned draw helper so 512x640 portraits never stretch on 416x512 canvases */
+export function drawPortraitFit(g, im, W, H) {
+  const sw = im.naturalWidth || im.width || W;
+  const sh = im.naturalHeight || im.height || H;
+  if (!sw || !sh) return;
+  const scale = Math.min(W / sw, H / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  const dx = (W - dw) / 2;
+  const dy = H - dh;
+  g.drawImage(im, dx, dy, dw, dh);
+}
+
 export function loadAssets(onProgress) {
   const keys = [
     'title',
@@ -24,25 +37,48 @@ export function loadAssets(onProgress) {
     ...['night', 'village', 'camp', 'ford', 'snow', 'desert', 'castle', 'dawn'].map((k) => 'bg_' + k),
   ];
   const uniqueKeys = [...new Set(keys)];
-  let n = 0;
-  return Promise.all(
-    uniqueKeys.map(
-      (k) =>
-        new Promise((res) => {
-          const im = new Image();
-          im.onload = () => {
-            IMG[k] = im;
-            onProgress(++n, uniqueKeys.length);
-            res();
-          };
-          im.onerror = () => {
-            onProgress(++n, uniqueKeys.length);
-            res();
-          };
-          im.src = 'assets/img/' + k + '.webp';
-        })
-    )
+  // Eagerly preload core expressions (normal, angry, hurt) for all manifest portraits so unit HUD/camp/cut-ins are instant
+  const eagerPortraits = [...availablePortraits].filter((k) =>
+    k.endsWith('_normal') || k.endsWith('_angry') || k.endsWith('_hurt')
   );
+  const total = uniqueKeys.length + eagerPortraits.length;
+  let n = 0;
+
+  const basePromises = uniqueKeys.map(
+    (k) =>
+      new Promise((res) => {
+        const im = new Image();
+        im.onload = () => {
+          IMG[k] = im;
+          onProgress(++n, total);
+          res();
+        };
+        im.onerror = () => {
+          onProgress(++n, total);
+          res();
+        };
+        im.src = 'assets/img/' + k + '.webp';
+      })
+  );
+
+  const portraitPromises = eagerPortraits.map(
+    (pk) =>
+      new Promise((res) => {
+        const im = new Image();
+        im.onload = () => {
+          EXPR_IMG.set(pk, im);
+          onProgress(++n, total);
+          res();
+        };
+        im.onerror = () => {
+          onProgress(++n, total);
+          res();
+        };
+        im.src = `assets/img/portraits/${pk}.webp`;
+      })
+  );
+
+  return Promise.all([...basePromises, ...portraitPromises]);
 }
 
 /* Lazy-load multi-expression portrait assets per chapter.
@@ -56,19 +92,21 @@ export async function preloadExpressionPortrait(whoName, expr = 'normal') {
   const clean = whoName.split(' ').pop();
   const canon = CANON_ID[clean] || canonIdOf(clean);
   const legacy = PN[clean] || NPC[clean];
-  const cacheKey = `${clean}_${e}`;
-  if (EXPR_IMG.has(cacheKey)) return EXPR_IMG.get(cacheKey);
+  const canonKey = canon ? `${canon}_${e}` : null;
+  if (canonKey && EXPR_IMG.has(canonKey)) return EXPR_IMG.get(canonKey);
+  const cleanKey = `${clean}_${e}`;
+  if (EXPR_IMG.has(cleanKey)) return EXPR_IMG.get(cleanKey);
 
   // Check build/dev asset manifest first so missing optional portraits cause zero 404 noise
   const candidates = [];
   if (canon && availablePortraits.has(`${canon}_${e}`)) {
-    candidates.push(`assets/img/portraits/${canon}_${e}.webp`);
+    candidates.push([`${canon}_${e}`, `assets/img/portraits/${canon}_${e}.webp`]);
   }
   if (legacy && legacy !== canon && availablePortraits.has(`${legacy}_${e}`)) {
-    candidates.push(`assets/img/portraits/${legacy}_${e}.webp`);
+    candidates.push([`${legacy}_${e}`, `assets/img/portraits/${legacy}_${e}.webp`]);
   }
 
-  for (const url of candidates) {
+  for (const [k, url] of candidates) {
     const im = await new Promise((resolve) => {
       const img = new Image();
       img.onload = () => resolve(img);
@@ -76,11 +114,12 @@ export async function preloadExpressionPortrait(whoName, expr = 'normal') {
       img.src = url;
     });
     if (im) {
-      EXPR_IMG.set(cacheKey, im);
+      EXPR_IMG.set(k, im);
+      EXPR_IMG.set(cleanKey, im);
       return im;
     }
   }
-  EXPR_IMG.set(cacheKey, null);
+  EXPR_IMG.set(cleanKey, null);
   return null;
 }
 
@@ -106,7 +145,12 @@ export function getExpressionPortraitSync(whoName, expr = 'normal') {
   if (!whoName) return null;
   const e = VALID_EXPRS.includes(expr) ? expr : 'normal';
   const clean = whoName.split(' ').pop();
-  const hit = EXPR_IMG.get(`${clean}_${e}`);
+  const canon = CANON_ID[clean] || canonIdOf(clean);
+  if (canon) {
+    const cHit = EXPR_IMG.get(`${canon}_${e}`) || EXPR_IMG.get(`${canon}_normal`);
+    if (cHit) return cHit;
+  }
+  const hit = EXPR_IMG.get(`${clean}_${e}`) || EXPR_IMG.get(`${clean}_normal`);
   if (hit) return hit;
   // Fallback to base portrait p_<legacyId>.webp
   const legacy = PN[clean] || NPC[clean];
@@ -300,8 +344,8 @@ export function drawPortrait(g, u, W, H, expr = 'normal') {
 
 export function portrait(u, bare = false, expr = 'normal') {
   const e = VALID_EXPRS.includes(expr) ? expr : 'normal';
-  const exprImg = e !== 'normal' ? getExpressionPortraitSync(u.name, e) : null;
-  const key = u.id + (bare ? 'b' : '') + skinKey(u) + (u.prom ? 'P' : '') + (exprImg ? '_' + e : '');
+  const exprImg = getExpressionPortraitSync(u.name, e);
+  const key = u.id + (bare ? 'b' : '') + skinKey(u) + (u.prom ? 'P' : '') + '_' + e + (exprImg ? 'E' : '');
   if (!pcache[key]) {
     const c = document.createElement('canvas');
     c.width = 416;
@@ -330,11 +374,11 @@ export function portrait(u, bare = false, expr = 'normal') {
         t.width = 416;
         t.height = 512;
         const tg = t.getContext('2d');
-        tg.drawImage(im, 0, 0, 416, 512);
+        drawPortraitFit(tg, im, 416, 512);
         recolor(tg, 416, 512, u.skin);
         g.drawImage(t, 0, 0);
       } else {
-        g.drawImage(im, 0, 0, 416, 512);
+        drawPortraitFit(g, im, 416, 512);
         if (u.skin) recolor(g, 416, 512, u.skin);
       }
     } else {

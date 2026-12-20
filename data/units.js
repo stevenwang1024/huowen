@@ -159,6 +159,44 @@ export const ET = {
     g: [80, 45, 0, 30, 15, 5, 55, 10],
     look: { hair: '#555', eye: '#555', armor: '#5a4a48', style: 0, acc: 'helm' },
   },
+  healer: {
+    unitId: 'healer',
+    n: '黯冠牧师',
+    cls: 'priest',
+    lv: 4,
+    s: [20, 1, 7, 5, 5, 4, 2, 8],
+    w: ['heal', 'light'],
+    mov: 5,
+    g: [55, 5, 50, 35, 35, 30, 15, 55],
+    look: { hair: '#4a3d46', eye: '#a33', armor: '#483942', style: 1, acc: 'hood' },
+  },
+  raider: {
+    unitId: 'bandit',
+    n: '纵火盗贼',
+    cls: 'fighter',
+    lv: 3,
+    s: [23, 7, 0, 6, 7, 2, 3, 0],
+    w: ['iron_axe'],
+    mov: 6,
+    g: [70, 40, 0, 45, 55, 25, 20, 10],
+    look: { hair: '#3b2416', eye: '#b44', armor: '#5e3528', style: 3, acc: 'band' },
+  },
+};
+
+/* Recruitable ally definitions (persist across chapters once recruited via Talk) */
+export const RECRUIT_PL = {
+  雷文: {
+    unitId: 'raven',
+    name: '雷文',
+    cls: 'merc',
+    lv: 8,
+    s: [31, 11, 1, 12, 12, 6, 8, 3],
+    mov: 5,
+    wps: ['steel_sword', 'iron_sword'],
+    gr: [70, 50, 10, 60, 60, 35, 35, 20],
+    look: { hair: '#1f232c', eye: '#4f6d7a', armor: '#3a3f4a', style: 0 },
+    quote: '啧……这趟买卖，看来还是赔本了……',
+  },
 };
 
 /* Backward-compatible legacy asset key maps (preserves existing assets/img/p_*.webp) */
@@ -170,6 +208,7 @@ export const PN = {
   里昂: 'vic',
   尤利安: 'oscar',
   塞西莉亚: 'lise',
+  雷文: 'sieg',
 };
 
 export const CN = {
@@ -179,7 +218,9 @@ export const CN = {
   soldier: 'soldier',
   merc: 'merc',
   archer: 'earcher',
+  emage: 'emage',
   mage: 'emage',
+  priest: 'emage',
   wyvern: 'wyvern',
 };
 

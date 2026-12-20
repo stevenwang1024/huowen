@@ -1,4 +1,15 @@
-/* E(cls, x, y, lv, extra) */
+/* E(cls, x, y, lv, extra)
+ * Tactical metadata supported per chapter:
+ *   - en[].groupId: squad linked-defense ID (when any member engages or takes damage, all share aggro)
+ *   - en[].ai: 'charge' | 'guard' | 'hold' | 'healer' | 'raider'
+ *   - en[].chargeTurn: turn number when a 'hold' Boss/elite switches to active charge
+ *   - en[].bossPassives: array of keys from BOSS_PASSIVES
+ *   - en[].vul: vulnerary charges for Bosses / elites
+ *   - villages: { 'x,y': { reward: { pts?, weapon?, book?, vul? }, lines: [...] } }
+ *   - chests:   { 'x,y': { reward: { pts?, weapon?, book?, vul? }, label: string } }
+ *   - talks:    [{ from: string[], target: string, recruit?: boolean, lines: [...] }]
+ *   - versusTalk: [{ pair: [string, string], lines: [...] }]
+ */
 const E = (c, x, y, lv, o = {}) => ({ c, x, y, lv, ...o });
 
 /* Each chapter declares independent cols & rows (no global COLS=16, ROWS=11 hardcoding) */
@@ -34,26 +45,57 @@ export const CHS = [
       [0, 10],
       [1, 10],
       [0, 9],
+      [2, 9],
     ],
     en: [
-      E('fighter', 6, 5, 1),
-      E('fighter', 9, 6, 2, { ai: 'guard' }),
-      E('archer', 7, 4, 1, { ai: 'guard' }),
-      E('fighter', 11, 3, 2, { ai: 'guard' }),
-      E('soldier', 4, 2, 1, { ai: 'guard' }),
+      E('fighter', 6, 5, 1, { groupId: 'g1' }),
+      E('archer', 7, 4, 1, { ai: 'guard', groupId: 'g1' }),
+      E('fighter', 9, 6, 2, { ai: 'guard', groupId: 'g2' }),
+      E('fighter', 11, 3, 2, { ai: 'guard', groupId: 'g2' }),
+      E('raider', 13, 1, 2, { name: '纵火盗贼', ai: 'raider' }),
+      E('soldier', 4, 2, 1, { ai: 'guard', groupId: 'g3' }),
       E('fighter', 10, 4, 4, {
         unitId: 'balke',
         name: '匪首 巴尔克',
         boss: 1,
         ai: 'hold',
+        chargeTurn: 6,
+        vul: 1,
+        eq: ['might'],
         w: ['iron_axe', 'hand_axe'],
         s: [30, 10, 0, 5, 5, 1, 5, 0],
       }),
     ],
+    villages: {
+      '3,1': {
+        reward: { pts: 150, book: 'aim', vul: 2 },
+        lines: [
+          ['村长', '是霜鸦骑团的骑士们！太好了，赶在匪徒放火之前保住了北村！', 'happy'],
+          ['塞蕾娜', '请快带乡亲们进地窖避难，这里的匪徒由我们全部驱逐！', 'normal'],
+          ['村长', '这卷旧兵法书和伤药请务必收下，愿初晓保佑你们！', 'happy'],
+        ],
+      },
+      '10,4': {
+        reward: { pts: 120, weapon: 'steel_sword' },
+        lines: [
+          ['老猎户', '嘿，你们把巴尔克那帮畜生赶跑了？这口百炼钢剑是当年留下的，送给小姑娘防身！', 'happy'],
+          ['塞蕾娜', '非常感谢！我们一定会把被掳走的乡亲也从断潮渡救回来。', 'happy'],
+        ],
+      },
+    },
+    versusTalk: [
+      {
+        pair: ['塞蕾娜', '巴尔克'],
+        lines: [
+          ['巴尔克', '哟，银头发的小丫头，就是你领着那帮残兵败将坏我好事？', 'normal'],
+          ['塞蕾娜', '劫掠无辜村民当做古焰的薪柴——你的罪行，今日由霜鸦之剑清算！', 'angry'],
+        ],
+      },
+    ],
     intro: [
       ['塞蕾娜', '穿过这片白榆林道就是白榆村。听说有一伙匪徒正在村外劫掠。', 'normal'],
-      ['杜兰', '团长，这是重建后的霜鸦骑团第一次正式出征。', 'normal'],
-      ['塞西莉亚', '站在村庄里每回合都能回复体力，受伤了请先退回那里休整。', 'happy'],
+      ['杜兰', '团长，北侧密林里潜伏着纵火盗贼，若被他们抢先冲进村庄，村子就会化为焦土！', 'surprised'],
+      ['塞西莉亚', '尽快派人踏入村庄「访问」就能疏散村民并获得补给。另外记得留意彼此联动的小队敌军。', 'happy'],
       ['里昂', '匪徒的斧头力道重，但准头欠佳。我在后方掩护放箭。', 'normal'],
       ['塞蕾娜', '牢记武器相克——剑克斧、斧克枪、枪克剑。把匪徒全数驱逐，出发！', 'angry'],
     ],
@@ -78,7 +120,7 @@ export const CHS = [
     map: [
       'MMMF.....FF#####',
       'MMF..FF...F#SGS#',
-      'M....F.....#SSS#',
+      'M....F.....#CSS#',
       '.....F.....##S##',
       '........T......F',
       'WWWBWWWWWWWBWWWW',
@@ -96,41 +138,76 @@ export const CHS = [
       [1, 10],
       [2, 10],
       [4, 10],
+      [3, 9],
     ],
     en: [
       E('armor', 13, 1, 8, {
         unitId: 'grunwald',
         name: '黯冠伯爵 格伦瓦尔德',
         cls: 'count',
-        s: [34, 11, 1, 6, 6, 3, 10, 2],
+        s: [36, 12, 1, 7, 6, 3, 11, 3],
         w: ['steel_lance', 'javelin'],
         ai: 'hold',
+        chargeTurn: 7,
         boss: 1,
+        vul: 2,
+        eq: ['guard'],
+        bossPassives: ['armor_wall'],
         look: { hair: '#b9b9b9', eye: '#a83a2a', armor: '#3a3434', style: 0, acc: 'scar' },
       }),
-      E('armor', 13, 2, 4, { name: '近卫重甲', ai: 'hold' }),
-      E('merc', 8, 4, 4),
-      E('fighter', 3, 4, 3),
-      E('soldier', 11, 4, 3),
-      E('archer', 6, 3, 3),
-      E('mage', 9, 2, 3, { ai: 'guard' }),
-      E('wyvern', 4, 1, 5, { ai: 'guard' }),
-      E('fighter', 2, 2, 3, { ai: 'guard' }),
-      E('archer', 12, 4, 3, { ai: 'guard' }),
+      E('armor', 13, 2, 4, { name: '近卫重甲', ai: 'hold', vul: 1, eq: ['guard'] }),
+      E('healer', 12, 1, 4, { name: '黯冠牧师', ai: 'healer' }),
+      E('merc', 8, 4, 4, { groupId: 'g1' }),
+      E('soldier', 11, 4, 3, { groupId: 'g1' }),
+      E('archer', 12, 4, 3, { ai: 'guard', groupId: 'g1' }),
+      E('fighter', 3, 4, 3, { groupId: 'g2' }),
+      E('archer', 6, 3, 3, { ai: 'guard', groupId: 'g2' }),
+      E('wyvern', 4, 1, 5, { ai: 'guard', groupId: 'g2' }),
+      E('mage', 9, 2, 3, { ai: 'guard', groupId: 'g3' }),
+      E('fighter', 2, 2, 3, { ai: 'guard', groupId: 'g3' }),
       E('soldier', 11, 6, 3),
+    ],
+    chests: {
+      '12,2': {
+        label: '堡垒军械箱',
+        reward: { pts: 200, weapon: 'silver_lance', book: 'guard' },
+      },
+    },
+    versusTalk: [
+      {
+        pair: ['塞蕾娜', '格伦瓦尔德'],
+        lines: [
+          ['塞蕾娜', '格伦瓦尔德！三年前打开王城大门、害死我父亲的债，我要亲手讨还！', 'angry'],
+          ['格伦瓦尔德', '……你握剑的手势，像极了当年的巴尔德温。', 'sad'],
+          ['格伦瓦尔德', '来吧！让我看看你是否有资格扛起这把残冬之剑！', 'angry'],
+        ],
+      },
+      {
+        pair: ['杜兰', '格伦瓦尔德'],
+        lines: [
+          ['杜兰', '格伦瓦尔德……昔日一同举杯起誓的兄弟，如今竟要在断潮河畔刀剑相向么。', 'sad'],
+          ['格伦瓦尔德', '别叫我的名字，杜兰。早在冬歌镇那场大火里，昔日的副团长就已经死了。', 'hurt'],
+        ],
+      },
+      {
+        pair: ['尤利安', '格伦瓦尔德'],
+        lines: [
+          ['尤利安', '黯冠伯爵……你替导师伊索尔德抓捕村民，难道不知道蚀魂古焰会吞噬一切吗？', 'angry'],
+          ['格伦瓦尔德', '哼，魔导院的小子。连你导师心底的寒冬都不懂，有什么资格质问我！', 'angry'],
+        ],
+      },
     ],
     intro: [
       ['塞蕾娜', '前方就是断潮渡——王国南线的咽喉。霜鸦骑团，各就各位！', 'angry'],
-      ['杜兰', '团长，河面只有两座石桥。重甲兵据守北岸堡垒——加雷斯的破甲锤和我的重枪对重甲有特效。', 'normal'],
-      ['尤利安', '重甲骑士的魔防薄弱，我的雷霆魔法同样能撕开防线。', 'normal'],
-      ['尤利安', '另外敌阵中有飞龙骑士。里昂，你的长弓对飞行单位有特效，务必优先击落。', 'normal'],
-      ['里昂', '放心。制空交给我，别让斧兵摸到我身边就行。', 'normal'],
+      ['杜兰', '团长，格伦瓦尔德身怀「重甲壁垒」，特攻兵器只能造成 1.5 倍伤害；堡垒内还有敌方牧师随时替他疗伤。', 'normal'],
+      ['尤利安', '重甲骑士的魔防依然薄弱，我的雷霆魔法能有效压低他的血线。堡垒西侧还藏着一座军械宝箱。', 'normal'],
+      ['里昂', '敌阵北岸有飞龙骑士协防，我的长弓会优先击落它。', 'normal'],
       ['塞西莉亚', '我会紧跟队伍后方。只要负伤，请随时呼唤我。', 'happy'],
-      ['塞蕾娜', '善用森林与要塞的掩护，渡河夺回被掳走的村民——全军前进！', 'angry'],
+      ['塞蕾娜', '敌军分队联防严密，切忌孤军冒进——渡河救人，全军前进！', 'angry'],
     ],
     bossTalk: [
       '霜鸦的余烬们……竟真敢踏足我的渡口。',
-      '巴尔德温的女儿，就让我瞧瞧，霜鸦旧誓还剩几分铁骨！',
+      '巴尔德温的女儿，就让我瞧瞧，霜鸦骑团还剩几分铁骨！',
     ],
     bossDie: '不可能……霜鸦的旗帜……竟然……',
     outro: [
@@ -152,7 +229,7 @@ export const CHS = [
     map: [
       'MMMMMMMM..MMMMMM',
       'MMFF.......FFMMM',
-      'MF......F.......',
+      'MF......F...C...',
       'M...########....',
       'M.F.#SSSSSS#..F.',
       'M...#SSTSSS.....',
@@ -170,28 +247,71 @@ export const CHS = [
       [5, 4],
       [5, 6],
       [6, 4],
+      [7, 5],
     ],
     en: [
-      E('merc', 15, 5, 9, {
+      E('merc', 14, 5, 9, {
         unitId: 'raven',
         name: '寒刃 雷文',
         part: 'sieg',
         boss: 1,
-        ai: 'hold',
+        ai: 'guard',
+        chargeTurn: 4,
+        vul: 2,
+        eq: ['keen'],
+        bossPassives: ['cold_edge'],
         w: ['steel_sword', 'iron_sword'],
         s: [36, 12, 0, 12, 11, 5, 8, 3],
       }),
-      E('merc', 13, 4, 5),
-      E('soldier', 14, 6, 5),
-      E('soldier', 13, 2, 5),
-      E('archer', 14, 3, 5, { ai: 'guard' }),
-      E('fighter', 12, 8, 5),
-      E('mage', 15, 7, 5, { ai: 'guard' }),
+      E('healer', 15, 5, 5, { name: '黯冠牧师', ai: 'healer' }),
+      E('merc', 13, 4, 5, { groupId: 'east' }),
+      E('soldier', 14, 6, 5, { groupId: 'east' }),
+      E('soldier', 13, 2, 5, { groupId: 'north' }),
+      E('archer', 14, 3, 5, { ai: 'guard', groupId: 'north' }),
+      E('fighter', 12, 8, 5, { groupId: 'south' }),
+      E('mage', 15, 7, 5, { ai: 'guard', groupId: 'south' }),
+    ],
+    chests: {
+      '12,2': {
+        label: '雪谷补给箱',
+        reward: { pts: 220, weapon: 'silver_sword', book: 'swift' },
+      },
+    },
+    talks: [
+      {
+        from: ['塞蕾娜', '菲奥娜'],
+        target: '寒刃 雷文',
+        recruit: true,
+        lines: [
+          ['塞蕾娜', '寒刃雷文！你刚才亲眼看到了吧——伊索尔德抓捕平民是为了献祭给蚀魂古焰，你真要为这种疯子卖命吗！', 'angry'],
+          ['寒刃 雷文', '……啧。雇主可没提过什么献祭活人的破事。', 'surprised'],
+          ['菲奥娜', '收起你的剑吧！与其替毁灭国家的魔女卖命，不如站在守护苍生这一边！', 'angry'],
+          ['寒刃 雷文', '……哈哈，真是一群倔强的家伙。', 'happy'],
+          ['寒刃 雷文', '好吧，这单生意我推了。既然违约了，那就把我的剑借给霜鸦骑团——记得战后请我喝顿烈酒。', 'normal'],
+          ['塞蕾娜', '欢迎加入，雷文！有你在，这座关隘绝不会失守！', 'happy'],
+        ],
+      },
+    ],
+    versusTalk: [
+      {
+        pair: ['菲奥娜', '雷文'],
+        lines: [
+          ['菲奥娜', '站住，佣兵！凛脊关不是你拿钱就能踏平的地方！', 'angry'],
+          ['寒刃 雷文', '天马骑士的小姑娘，你姐姐的眼光还真是挑剔——既然不肯让路，就别怪我拔剑了。', 'normal'],
+        ],
+      },
+      {
+        pair: ['塞蕾娜', '雷文'],
+        lines: [
+          ['寒刃 雷文', '你就是霜鸦的小团长？眼神倒挺像那么回事。', 'normal'],
+          ['塞蕾娜', '你并非盲从伊索尔德的狂信徒！若愿弃暗投明，现在还不晚！', 'angry'],
+        ],
+      },
     ],
     rf: [
-      [2, [E('soldier', 15, 2, 5), E('fighter', 15, 8, 5)]],
-      [3, [E('fighter', 8, 0, 5), E('archer', 9, 0, 5)]],
-      [4, [E('merc', 8, 10, 6), E('soldier', 9, 10, 5), E('wyvern', 15, 4, 6)]],
+      [2, [E('soldier', 15, 2, 5, { groupId: 'rf2' }), E('fighter', 15, 8, 5, { groupId: 'rf2' })]],
+      [3, [E('fighter', 8, 0, 5, { groupId: 'rf3' }), E('archer', 9, 0, 5, { groupId: 'rf3' })]],
+      [4, [E('merc', 8, 10, 6, { groupId: 'rf4' }), E('soldier', 9, 10, 5, { groupId: 'rf4' }), E('wyvern', 15, 4, 6)]],
       [5, [E('fighter', 15, 6, 6), E('archer', 15, 2, 6)]],
       [6, [E('soldier', 8, 0, 6), E('mage', 9, 0, 6), E('fighter', 9, 10, 6)]],
       [7, [E('merc', 15, 5, 6), E('wyvern', 15, 8, 7)]],
@@ -199,9 +319,9 @@ export const CHS = [
     intro: [
       ['杜兰', '凛脊关……敌军大队正借着风雪从东面压境。', 'normal'],
       ['塞蕾娜', '芙蕾雅团长的天马军团还在驰援路上。我们必须守住要塞 8 个回合！', 'angry'],
-      ['尤利安', '要塞的东门与南门是缺口，南北山道也随时会有伏兵包抄。', 'normal'],
-      ['菲奥娜', '关墙高耸，连天马也难以越过。南门交给我来协防。', 'normal'],
-      ['塞蕾娜', '守紧关口，彼此策应。若能正面击退敌将雷文，亦可提前破局！', 'angry'],
+      ['尤利安', '敌将「寒刃」雷文只是受雇的佣兵。塞蕾娜或菲奥娜若能靠近他进行「说得」，或许能让他临阵倒戈！', 'normal'],
+      ['菲奥娜', '关墙高耸，连天马也难以越过。东侧雪谷还有一只补给宝箱，我找机会突袭取回。', 'normal'],
+      ['塞蕾娜', '守紧关口，彼此策应——霜鸦骑团，迎敌！', 'angry'],
     ],
     bossTalk: ['死守孤关？你们撑不过这场凛冬暴雪。'],
     bossDie: '啧……局势不利……撤军！',
@@ -224,7 +344,7 @@ export const CHS = [
     map: [
       'DDDDPDD##SGS##DD',
       'DDDDDDD#SSSSS#DD',
-      'DPDD..D#SPSPS#DD',
+      'DPDD..D#CPSPC#DD',
       'DDD.W..##SSS##PD',
       'DD..WW.D.......D',
       'DDD.T..DDP.PDDDD',
@@ -242,6 +362,7 @@ export const CHS = [
       [0, 10],
       [2, 10],
       [1, 10],
+      [2, 9],
     ],
     en: [
       E('wyvern', 10, 0, 10, {
@@ -250,27 +371,59 @@ export const CHS = [
         part: 'hed',
         boss: 1,
         ai: 'hold',
+        chargeTurn: 8,
+        vul: 2,
+        eq: ['might'],
+        bossPassives: ['sky_shield'],
         w: ['iron_axe', 'hand_axe'],
-        s: [36, 13, 0, 9, 8, 4, 13, 2],
+        s: [38, 13, 0, 9, 8, 4, 13, 3],
       }),
-      E('armor', 10, 3, 7, { ai: 'hold' }),
-      E('mage', 8, 1, 7, { ai: 'guard' }),
-      E('mage', 12, 1, 7, { ai: 'guard' }),
-      E('archer', 14, 3, 7, { ai: 'guard' }),
-      E('archer', 9, 5, 7, { ai: 'guard' }),
-      E('soldier', 11, 5, 7),
-      E('merc', 13, 6, 7),
-      E('fighter', 8, 8, 7),
+      E('armor', 10, 3, 7, { ai: 'hold', vul: 1, eq: ['guard'] }),
+      E('healer', 10, 1, 7, { name: '黯冠牧师', ai: 'healer' }),
+      E('raider', 14, 5, 7, { name: '盗墓贼', ai: 'raider' }),
+      E('mage', 8, 1, 7, { ai: 'guard', groupId: 'temple' }),
+      E('mage', 12, 1, 7, { ai: 'guard', groupId: 'temple' }),
+      E('archer', 14, 3, 7, { ai: 'guard', groupId: 'east' }),
+      E('wyvern', 15, 1, 7, { ai: 'guard', groupId: 'east' }),
+      E('archer', 9, 5, 7, { ai: 'guard', groupId: 'mid' }),
+      E('soldier', 11, 5, 7, { groupId: 'mid' }),
+      E('merc', 13, 6, 7, { groupId: 'mid' }),
+      E('fighter', 8, 8, 7, { groupId: 'front' }),
       E('fighter', 14, 8, 7, { ai: 'guard' }),
-      E('wyvern', 15, 1, 7, { ai: 'guard' }),
-      E('soldier', 6, 4, 7),
+      E('soldier', 6, 4, 7, { groupId: 'front' }),
+    ],
+    chests: {
+      '8,2': {
+        label: '古穹秘宝·西',
+        reward: { pts: 250, weapon: 'elfire', book: 'drain' },
+      },
+      '12,2': {
+        label: '古穹秘宝·东',
+        reward: { pts: 250, weapon: 'silver_bow', book: 'wind' },
+      },
+    },
+    versusTalk: [
+      {
+        pair: ['里昂', '扎哈德'],
+        lines: [
+          ['里昂', '不好！这家伙的飞龙披着「苍穹护盾」，普通弓箭的飞行特效被抵消了！', 'surprised'],
+          ['沙鹰 扎哈德', '哈哈哈！想用细木箭射穿我的沙鹰铁翼？还早了一百年！', 'happy'],
+        ],
+      },
+      {
+        pair: ['菲奥娜', '扎哈德'],
+        lines: [
+          ['菲奥娜', '凛脊天马可不会被沙海的狂风吓倒！', 'angry'],
+          ['沙鹰 扎哈德', '哦？北境的小白马竟敢飞进我的猎场，有胆量！', 'angry'],
+        ],
+      },
     ],
     intro: [
       ['尤利安', '沉沙古穹的深处藏着直通白曜王城的古代密道，机关就在北方的神殿王座上。', 'normal'],
-      ['塞蕾娜', '只要我登上王座并压制机关，密道大门就会开启。', 'normal'],
-      ['杜兰', '流沙会严重迟滞战马的脚步……菲奥娜，天马在这片沙海最占优势。', 'normal'],
+      ['塞蕾娜', '只要我登上王座并压制机关，密道大门就会开启。注意神殿内两只宝箱，别被盗墓贼抢走！', 'normal'],
+      ['杜兰', '沙鹰扎哈德身怀「苍穹护盾」，免疫弓箭特效且减免物理伤害——得靠尤利安的魔法破甲。', 'normal'],
       ['菲奥娜', '明白，空中侦察与突袭交给我！不过得避开弓兵射程。', 'happy'],
-      ['里昂', '据守王座的是飞龙骑士，我的箭矢对它有特效，掩护我推进！', 'angry'],
+      ['里昂', '掩护法师推进，我们一起撕开沙海防线！', 'angry'],
     ],
     bossTalk: ['整片流沙都是我沙鹰扎哈德的猎场。化作秃鹫的食粮吧。'],
     bossDie: '风沙……静止了……',
@@ -293,7 +446,7 @@ export const CHS = [
       'MM#SSS#SGS#SSS#M',
       'M##SPS#SSS#SPS##',
       'M#SSSS##S##SSSS#',
-      'M#SSSSSSSSSSSTS#',
+      'M#SSCSSSSSSTCSS#',
       'M#SSP##SSS##PSS#',
       'M####..SSS..####',
       'F....F..S..F...F',
@@ -310,6 +463,7 @@ export const CHS = [
       [6, 10],
       [8, 10],
       [7, 10],
+      [7, 9],
     ],
     en: [
       E('mage', 8, 0, 14, {
@@ -318,30 +472,71 @@ export const CHS = [
         part: 'morgan',
         boss: 1,
         ai: 'hold',
-        w: ['thunder', 'fire'],
-        s: [40, 0, 16, 12, 10, 6, 8, 14],
+        chargeTurn: 8,
+        vul: 2,
+        eq: ['keen'],
+        bossPassives: ['soul_ward'],
+        w: ['thunder', 'elfire'],
+        s: [44, 0, 16, 13, 11, 6, 9, 15],
       }),
-      E('armor', 8, 2, 9, { ai: 'hold' }),
-      E('armor', 8, 4, 9, { ai: 'guard' }),
-      E('mage', 4, 1, 9, { ai: 'guard' }),
-      E('mage', 12, 1, 9, { ai: 'guard' }),
-      E('archer', 3, 3, 9, { ai: 'guard' }),
-      E('archer', 13, 3, 9, { ai: 'guard' }),
-      E('merc', 7, 5, 9),
-      E('soldier', 9, 5, 9),
-      E('fighter', 2, 7, 9),
-      E('fighter', 14, 6, 9),
-      E('wyvern', 14, 4, 9, { ai: 'guard' }),
-      E('wyvern', 2, 2, 9, { ai: 'guard' }),
-      E('soldier', 12, 7, 9),
-      E('merc', 5, 3, 9, { ai: 'guard' }),
+      E('armor', 8, 2, 9, { ai: 'hold', vul: 1, eq: ['guard'] }),
+      E('armor', 8, 4, 9, { ai: 'guard', groupId: 'hall' }),
+      E('healer', 7, 1, 9, { name: '蚀魂司祭', ai: 'healer' }),
+      E('healer', 9, 1, 9, { name: '蚀魂司祭', ai: 'healer' }),
+      E('mage', 4, 1, 9, { ai: 'guard', groupId: 'west' }),
+      E('mage', 12, 1, 9, { ai: 'guard', groupId: 'east' }),
+      E('archer', 3, 3, 9, { ai: 'guard', groupId: 'west' }),
+      E('archer', 13, 3, 9, { ai: 'guard', groupId: 'east' }),
+      E('merc', 7, 5, 9, { groupId: 'gate' }),
+      E('soldier', 9, 5, 9, { groupId: 'gate' }),
+      E('fighter', 2, 7, 9, { groupId: 'yardL' }),
+      E('fighter', 14, 6, 9, { groupId: 'yardR' }),
+      E('wyvern', 14, 4, 9, { ai: 'guard', groupId: 'yardR' }),
+      E('wyvern', 2, 2, 9, { ai: 'guard', groupId: 'yardL' }),
+      E('soldier', 12, 7, 9, { groupId: 'yardR' }),
+      E('merc', 5, 3, 9, { ai: 'guard', groupId: 'hall' }),
+    ],
+    chests: {
+      '4,3': {
+        label: '王城秘库·西',
+        reward: { pts: 300, weapon: 'silver_axe', book: 'regen' },
+      },
+      '12,3': {
+        label: '王城秘库·东',
+        reward: { pts: 300, weapon: 'shine', book: 'lucky' },
+      },
+    },
+    versusTalk: [
+      {
+        pair: ['尤利安', '伊索尔德'],
+        lines: [
+          ['尤利安', '导师……三年前我因为恐惧逃走了，但今天，我不会再退半步！', 'angry'],
+          ['伊索尔德', '……尤利安。你眼里已经没有当年的怯懦了。', 'sad'],
+          ['伊索尔德', '那就用我亲手教给你的风雷魔法，替冬歌镇的亡灵做个了断吧！', 'angry'],
+        ],
+      },
+      {
+        pair: ['塞蕾娜', '伊索尔德'],
+        lines: [
+          ['塞蕾娜', '伊索尔德！无论怀抱怎样的悲痛，以无辜者的灵魂为柴薪都是不可饶恕的罪！', 'angry'],
+          ['伊索尔德', '霜鸦的女儿……你的剑上，寄宿着令人刺痛的晨光呢。', 'surprised'],
+          ['伊索尔德', '来吧——让我看看，究竟是你的初晓斩断残冬，还是我的古焰焚尽这虚假的黎明！', 'angry'],
+        ],
+      },
+      {
+        pair: ['塞西莉亚', '伊索尔德'],
+        lines: [
+          ['塞西莉亚', '伊索尔德大人……您的灵魂早已在十二年前的那场大雪里冻结了吗……', 'sad'],
+          ['伊索尔德', '圣堂的修女，收起你那套廉价的慈悲！祈祷从来救不了任何一个濒死之人！', 'angry'],
+        ],
+      },
     ],
     intro: [
       ['塞蕾娜', '白曜王城……三年前缄默之冬的因果，今日在此了结。', 'angry'],
-      ['塞西莉亚', '一股令人战栗的禁忌魔力正从王座殿堂涌出……那是蚀魂古焰。', 'surprised'],
-      ['加雷斯', '管它什么古焰，一斧头劈开去便是！', 'angry'],
-      ['尤利安', '回廊狭窄，重甲近卫会卡住通道。让我用魔法打开突破口。', 'normal'],
-      ['塞蕾娜', '霜鸦骑团，履行旧誓的最后一战——前进！', 'angry'],
+      ['塞西莉亚', '伊索尔德周身笼罩着「蚀魂结界」，魔法伤害会减半且免疫必杀——请务必以物理精锐与支援协力突破！', 'surprised'],
+      ['加雷斯', '管它什么结界，一斧头劈开去便是！', 'angry'],
+      ['尤利安', '回廊狭窄，重甲近卫与司祭会互相掩护。逐个瓦解联防小队，不可轻敌。', 'normal'],
+      ['塞蕾娜', '霜鸦骑团，履行誓约的最后一战——前进！', 'angry'],
     ],
     bossTalk: [
       '格伦瓦尔德、雷文、扎哈德……竟都败在你们剑下么。',

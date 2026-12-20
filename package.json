@@ -1,9 +1,9 @@
 {
-  "name": "elegy-of-the-dim-crown",
+  "name": "sword-of-lingering-winter",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "《黯冠挽歌：霜鸦旧誓》— 全 3D 火纹风回合制战棋 RPG",
+  "description": "《残冬之剑》— 全 3D 火纹风回合制战棋 RPG",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

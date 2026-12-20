@@ -1,9 +1,11 @@
 import './styles/main.css';
-import { DIFF } from '../data/constants.js';
+import { DIFF, GAME_MODES } from '../data/constants.js';
 import { CHS } from '../data/chapters.js';
 import { STORY } from '../data/story.js';
-import { ctxState, setChapter, setDifficulty, atkW } from './engine/state.js';
+import { ctxState, setChapter, setDifficulty, setGameMode, atkW } from './engine/state.js';
 import { calc, forecast } from './engine/combat.js';
+import { resetFallenForNewRun } from './engine/camp.js';
+import { getSupportsForUnit } from './engine/supports.js';
 import {
   initChapter,
   confirm,
@@ -16,15 +18,19 @@ import {
   die,
   gainExp,
   gameOver,
+  visitVillage,
+  openChest,
+  talkUnit,
+  pillageTile,
   bindMenuClick,
 } from './engine/game.js';
 import { beep, sfx, toggleSfx } from './audio/sfx.js';
 import { MUS } from './audio/bgm.js';
-import { IMG, loadAssets } from './ui/assets.js';
+import { IMG, EXPR_IMG, loadAssets } from './ui/assets.js';
 import { syncHud, hideAll } from './ui/hud.js';
 import { bindDialogueControls } from './ui/dialogue.js';
 import { story, bindVnControls } from './ui/vn.js';
-import { bindCampControls } from './ui/campUI.js';
+import { openCamp, bindCampControls } from './ui/campUI.js';
 import { bindInput } from './ui/input.js';
 import { paintTerrain2D, draw2D, terrCanvas } from './render3d/renderer2d.js';
 import { HAS3D, G3, init3D, draw3D } from './render3d/renderer3d.js';
@@ -62,6 +68,14 @@ function drawTitle() {
   $('pDiff').innerHTML = Object.entries(DIFF)
     .map(([k, d]) => `<button data-d="${k}" class="${k === ctxState.DK ? 'sel' : ''}">${d.n}<small>${d.d}</small></button>`)
     .join('');
+  if ($('pMode')) {
+    $('pMode').innerHTML = Object.entries(GAME_MODES)
+      .map(
+        ([k, m]) =>
+          `<button data-m="${k}" class="${k === ctxState.MODE ? 'sel' : ''}">${m.n}<small>${m.d}</small></button>`
+      )
+      .join('');
+  }
   $('pCh').innerHTML = CHS.map(
     (c, i) =>
       `<button data-c="${i}" class="${i === ctxState.SELCH ? 'sel' : ''}" ${
@@ -71,6 +85,7 @@ function drawTitle() {
 }
 
 function begin(i) {
+  if (i === 0) resetFallenForNewRun();
   $('title').style.display = 'none';
   $('end').style.display = 'none';
   beep(660, 0.05, 'triangle');
@@ -141,6 +156,15 @@ $('pDiff').onclick = (e) => {
   drawTitle();
   sfx.sel();
 };
+if ($('pMode')) {
+  $('pMode').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    setGameMode(b.dataset.m);
+    drawTitle();
+    sfx.sel();
+  };
+}
 $('pCh').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
@@ -173,12 +197,19 @@ window.HW = {
     S: () => ctxState.S,
     ctx: ctxState,
     G3: () => G3,
+    EXPR_IMG,
     MUS,
     story,
     STORY,
+    openCamp,
+    getSupportsForUnit,
     gameOver,
     fight,
     doHeal,
+    visitVillage,
+    openChest,
+    talkUnit,
+    pillageTile,
     atkW,
     die,
     gainExp,
