@@ -15,6 +15,51 @@ const glbProbeCache = new Map();
 const availableUnitModels = new Set(assetManifest.unitModels || []);
 let sharedLoader = null;
 
+/* Active 3D art style mode for A/B comparison & runtime switching:
+ *   'anime_cel'     -> Plan A: Pure Japanese Cel-Shaded Anime (MeshToonMaterial + 3-step ramp + Inverted-Hull Outline)
+ *   'realistic_pbr' -> Plan B: Pure Adult Realistic Dark Fantasy (MeshStandardMaterial + PMREM + Studio 3-Point PBR, NO outline)
+ *   'auto'          -> Default hybrid luminous anime+PBR shading
+ */
+let currentRenderStyle = (() => {
+  try {
+    const q = new URLSearchParams(window.location.search).get('style');
+    if (q === 'anime' || q === 'anime_cel') return 'anime_cel';
+    if (q === 'realistic' || q === 'realistic_pbr') return 'realistic_pbr';
+  } catch {
+    // ignore
+  }
+  return 'auto';
+})();
+
+export function getRenderStyle() {
+  return currentRenderStyle;
+}
+
+export function setRenderStyle(style) {
+  if (style === 'anime' || style === 'anime_cel') currentRenderStyle = 'anime_cel';
+  else if (style === 'realistic' || style === 'realistic_pbr') currentRenderStyle = 'realistic_pbr';
+  else currentRenderStyle = 'auto';
+  return currentRenderStyle;
+}
+
+let cachedToonGradient = null;
+function getAnimeToonGradientMap() {
+  if (cachedToonGradient) return cachedToonGradient;
+  // Clean 3-band luminous anime cel ramp (shadow 0.76 -> mid 0.92 -> lit 1.00, zero muddy gray!)
+  const data = new Uint8Array([
+    194, 194, 194, 255,
+    236, 236, 236, 255,
+    255, 255, 255, 255,
+  ]);
+  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  cachedToonGradient = tex;
+  return tex;
+}
+
 /* Realistic 7.5-head character target heights (meters, normalized to 1.75-1.95 range) */
 export const UNIT_HEIGHTS = {
   serena: 1.76,
@@ -220,67 +265,145 @@ function applyAnimeFresnelRim(mat, rimHex = 0xdff0ff, rimPower = 3.2, rimStrengt
   mat.needsUpdate = true;
 }
 
-/* Enhance imported external GLB materials with luminous Japanese 3D anime shading:
- * - receiveShadow = false (eliminates muddy gray shadow-map acne on face/nose/bangs)
- * - emissiveMap = mat.map @ 0.16 (classic Genshin / Fire Emblem 3D porcelain face lift)
- * - softened normalScale (0.35) & controlled roughness (no oily plastic cheeks; crisp metallic armor)
- * - restrained Fresnel Rim Highlight for studio-grade 3D anime depth
- */
-function stylizeGlb(sceneObj, teamHex, outfitCfg) {
-  const pal = outfitCfg && outfitCfg.palette;
-  sceneObj.traverse((o) => {
-    if (!o.isMesh) return;
-    o.castShadow = true;
-    o.receiveShadow = false; // Critical: prevents harsh shadow-map gray blotches on anime faces!
-    if (o.material) {
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      const cloned = mats.map((orig) => {
-        const m = orig.clone();
-        if (m.isMeshStandardMaterial) {
-          const idStr = `${o.name || ''} ${m.name || ''}`;
-          const isSkinOrFace = /face|skin|head|cheek|eye|mouth|body_skin/i.test(idStr);
-          const isHair = /hair|bang|pony|braid/i.test(idStr);
+/* Build a subtle Inverted-Hull Anime Outline SkinnedMesh locked to the same skeleton */
+function addAnimeOutlineToModel(sceneObj) {
+  const outlineMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#271e32'),
+    side: THREE.BackSide,
+    depthWrite: true,
+  });
 
-          // Luminous anime diffuse self-illumination lift (porcelain face + vivid colors!)
+  const targets = [];
+  sceneObj.traverse((o) => {
+    if (o.isMesh && !o.userData._isAnimeOutline) targets.push(o);
+  });
+
+  for (const mesh of targets) {
+    if (!mesh.geometry) continue;
+    mesh.geometry.computeBoundingBox();
+    const bb = mesh.geometry.boundingBox;
+    const geoH = bb ? Math.max(0.01, bb.max.y - bb.min.y) : 1.75;
+    // Ultra-fine proportional outline (~0.18% of character geometry height -> crisp ~3mm manga line!)
+    const width = geoH * 0.0018;
+
+    const mat = outlineMat.clone();
+    mat.customProgramCacheKey = () => `anime_outline_v1_${width.toFixed(5)}`;
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uOutlineWidth = { value: width };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\nuniform float uOutlineWidth;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\ntransformed += normalize(objectNormal) * uOutlineWidth;`);
+    };
+
+    let outlineMesh;
+    if (mesh.isSkinnedMesh) {
+      outlineMesh = new THREE.SkinnedMesh(mesh.geometry, mat);
+      outlineMesh.bind(mesh.skeleton, mesh.bindMatrix);
+    } else {
+      outlineMesh = new THREE.Mesh(mesh.geometry, mat);
+    }
+    outlineMesh.name = `${mesh.name}_animeOutline`;
+    outlineMesh.userData._isAnimeOutline = true;
+    outlineMesh.position.copy(mesh.position);
+    outlineMesh.quaternion.copy(mesh.quaternion);
+    outlineMesh.scale.copy(mesh.scale);
+    outlineMesh.castShadow = false;
+    outlineMesh.receiveShadow = false;
+    if (mesh.parent) mesh.parent.add(outlineMesh);
+  }
+}
+
+/* Enhance imported external GLB materials according to active art direction style:
+ * - 'anime_cel'     (Plan A): Pure Japanese cel-shaded MeshToonMaterial + 3-step luminous ramp + fine Inverted-Hull Outline
+ * - 'realistic_pbr' (Plan B): Pure refined adult dark-fantasy MeshStandardMaterial + crisp PBR metal/leather/skin + PMREM (NO outline)
+ * - 'auto'          : Balanced luminous anime+PBR hybrid
+ */
+function stylizeGlb(sceneObj, teamHex, outfitCfg, styleMode = currentRenderStyle) {
+  const pal = outfitCfg && outfitCfg.palette;
+  const isPureAnime = styleMode === 'anime_cel';
+  const isPureRealistic = styleMode === 'realistic_pbr';
+
+  sceneObj.traverse((o) => {
+    if (!o.isMesh || o.userData._isAnimeOutline) return;
+    o.castShadow = true;
+    o.receiveShadow = false;
+    if (!o.material) return;
+
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    const nextMats = mats.map((orig) => {
+      if (isPureAnime) {
+        // Plan A: 100% pure Japanese cel-shaded anime (NO PBR oiliness, NO normal noise!)
+        const toon = new THREE.MeshToonMaterial({
+          color: orig.color ? orig.color.clone() : new THREE.Color(0xffffff),
+          map: orig.map || null,
+          gradientMap: getAnimeToonGradientMap(),
+          emissive: new THREE.Color(0xffffff),
+          emissiveMap: orig.map || null,
+          emissiveIntensity: 0.14,
+          transparent: !!orig.transparent,
+          opacity: orig.opacity ?? 1,
+          side: orig.side ?? THREE.FrontSide,
+        });
+        return toon;
+      }
+
+      const m = orig.clone();
+      if (m.isMeshStandardMaterial) {
+        if (isPureRealistic) {
+          // Plan B: 100% cohesive adult realistic dark fantasy PBR (BDO / FFXVI) — zero cartoon cel shading, zero outline!
           if (m.map) {
             m.emissiveMap = m.map;
             m.emissive = new THREE.Color(0xffffff);
-            m.emissiveIntensity = isSkinOrFace ? 0.2 : 0.16;
-          } else {
-            m.emissive = new THREE.Color(pal && pal.glowTrim ? pal.glowTrim : 0x303848);
-            m.emissiveIntensity = pal && pal.glowTrim ? 0.16 : 0.08;
+            m.emissiveIntensity = 0.06; // subtle gentle shadow lift without flattening natural skin anatomy
           }
-
-          // Soften normal map intensity so anime skin & cloth never look bumpy/oily-plastic
           if (m.normalMap && m.normalScale) {
-            m.normalScale.set(0.35, 0.35);
+            m.normalScale.set(0.72, 0.72);
           }
-
-          if (isSkinOrFace) {
-            m.metalness = 0.0;
-            m.roughness = 0.78;
-            m.envMapIntensity = 0.45;
-          } else if (isHair) {
-            m.metalness = 0.05;
-            m.roughness = 0.48;
-            m.envMapIntensity = 0.78;
-          } else {
-            // Preserve metallic sheen on armor while preventing plastic specular on non-metal face/cloth regions
-            // Meshy single-atlas GLBs carry metalness/roughness in roughnessMap/metalnessMap: keep roughness >= 0.46
-            m.roughness = Math.max(0.46, Math.min(0.85, m.roughness ?? 0.62));
-            m.envMapIntensity = 1.1;
-            if (pal && pal.armor && /armor|plate|chest|cloth|cape/i.test(idStr)) {
-              m.color.lerp(new THREE.Color(pal.armor), 0.38);
-            }
-          }
-
-          applyAnimeFresnelRim(m, 0xdff2ff, 3.6, 0.16);
+          // Guard against GGX roughness=0 NaN singularities on metallic pixels in half-float bloom buffers
+          m.roughness = Math.max(0.38, m.roughness ?? 0.65);
+          m.metalness = Math.min(0.92, m.metalness ?? 0.35);
+          m.envMapIntensity = 1.18;
+          return m;
         }
-        return m;
-      });
-      o.material = Array.isArray(o.material) ? cloned : cloned[0];
-    }
+
+        // Default 'auto' luminous anime + PBR hybrid
+        const idStr = `${o.name || ''} ${m.name || ''}`;
+        const isSkinOrFace = /face|skin|head|cheek|eye|mouth|body_skin/i.test(idStr);
+        const isHair = /hair|bang|pony|braid/i.test(idStr);
+        if (m.map) {
+          m.emissiveMap = m.map;
+          m.emissive = new THREE.Color(0xffffff);
+          m.emissiveIntensity = isSkinOrFace ? 0.2 : 0.16;
+        } else {
+          m.emissive = new THREE.Color(pal && pal.glowTrim ? pal.glowTrim : 0x303848);
+          m.emissiveIntensity = pal && pal.glowTrim ? 0.16 : 0.08;
+        }
+        if (m.normalMap && m.normalScale) m.normalScale.set(0.35, 0.35);
+        if (isSkinOrFace) {
+          m.metalness = 0.0;
+          m.roughness = 0.78;
+          m.envMapIntensity = 0.45;
+        } else if (isHair) {
+          m.metalness = 0.05;
+          m.roughness = 0.48;
+          m.envMapIntensity = 0.78;
+        } else {
+          m.roughness = Math.max(0.46, Math.min(0.85, m.roughness ?? 0.62));
+          m.envMapIntensity = 1.1;
+          if (pal && pal.armor && /armor|plate|chest|cloth|cape/i.test(idStr)) {
+            m.color.lerp(new THREE.Color(pal.armor), 0.38);
+          }
+        }
+        applyAnimeFresnelRim(m, 0xdff2ff, 3.6, 0.16);
+      }
+      return m;
+    });
+    o.material = Array.isArray(o.material) ? nextMats : nextMats[0];
   });
+
+  if (isPureAnime) {
+    addAnimeOutlineToModel(sceneObj);
+  }
 }
 
 /* Realistic Proportioned 3D Mount (Tall Warhorse / Winged Pegasus / Armored Wyvern)
@@ -1270,7 +1393,14 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
 
 /* Async GLB upgrade helper shared by Battlefield, Cutscene Stage, and Roster Showcase */
 export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
-  const cands = [canonIdOf(u), u.part, u.cls && artOf(u)].filter(Boolean);
+  const styleMode = opts.renderStyle || currentRenderStyle;
+  const cid = canonIdOf(u);
+  const styleCands = [];
+  if (cid === 'serena') {
+    if (styleMode === 'anime_cel') styleCands.push('serena_pure_anime');
+    else if (styleMode === 'realistic_pbr') styleCands.push('serena_pure_realistic');
+  }
+  const cands = [...styleCands, cid, u.part, u.cls && artOf(u)].filter(Boolean);
   const gltf = await probeAndLoadUnitGlb(cands);
   if (!gltf) return false;
   if (opts.isCancelled && opts.isCancelled()) return false;
@@ -1278,7 +1408,7 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   // Use SkeletonUtils.clone so SkinnedMesh skeletons remain 100% independent across instances!
   const model = SkeletonUtils.clone(gltf.scene);
   const outfitCfg = getOutfitConfig(u, opts.outfit);
-  stylizeGlb(model, (TEAM[u.team] || TEAM.p).hex, outfitCfg);
+  stylizeGlb(model, (TEAM[u.team] || TEAM.p).hex, outfitCfg, styleMode);
 
   // Normalize external GLB strictly to 1.75-1.95 realistic 7.5-head height
   model.updateMatrixWorld(true);
@@ -1302,10 +1432,10 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   parentGroup.add(model);
   rig.glbRoot = model;
 
-  // Collect GLB meshes for hit-flash / greyed-out done shading (preserving exact emissiveIntensity!)
+  // Collect GLB meshes for hit-flash / greyed-out done shading (supports both MeshStandardMaterial & MeshToonMaterial!)
   rig.meshes = [];
   model.traverse((o) => {
-    if (o.isMesh && o.material && o.material.isMeshStandardMaterial) {
+    if (o.isMesh && !o.userData._isAnimeOutline && o.material && (o.material.isMeshStandardMaterial || o.material.isMeshToonMaterial)) {
       rig.meshes.push({
         mesh: o,
         origColor: o.material.color.clone(),

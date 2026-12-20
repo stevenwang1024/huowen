@@ -1,7 +1,7 @@
 {
   "project": "残冬之剑 (Sword of Lingering Winter)",
   "apiVersion": "meshy-openapi-v2",
-  "updatedAt": "2026-12-20T18:30:20.776Z",
+  "updatedAt": "2026-12-20T20:51:29.512Z",
   "units": {
     "serena": {
       "unitId": "serena",
@@ -41,6 +41,28 @@
       ],
       "output": "public/assets/models/units/grunwald.glb",
       "bytes": 10041068
+    },
+    "serena_pure_anime": {
+      "unitId": "serena_pure_anime",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29536-6b8d-73ab-bd7a-3d0bc34cfa47",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29536-6b8d-73ab-bd7a-3d0bc34cfa47",
+      "updatedAt": "2026-12-20T20:49:59.328Z",
+      "riggingTaskId": "01a29537-ab09-72bd-bb87-b021d70ba3ef",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29537-ab09-72bd-bb87-b021d70ba3ef",
+      "output": "public/assets/models/units/serena_pure_anime.glb",
+      "bytes": 4821576
+    },
+    "serena_pure_realistic": {
+      "unitId": "serena_pure_realistic",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29537-c439-77e1-9bc5-fb467c0f3ae3",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29537-c439-77e1-9bc5-fb467c0f3ae3",
+      "updatedAt": "2026-12-20T20:51:11.985Z",
+      "riggingTaskId": "01a29538-b1db-7669-a7ec-6c3d0b2e091b",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29538-b1db-7669-a7ec-6c3d0b2e091b",
+      "output": "public/assets/models/units/serena_pure_realistic.glb",
+      "bytes": 12381636
     }
   }
 }

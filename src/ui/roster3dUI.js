@@ -46,6 +46,8 @@ import {
   updateProceduralRigPose,
   updateGlbBonePose,
   tryUpgradeRigWithGlb,
+  getRenderStyle,
+  setRenderStyle,
 } from '../render3d/character3d.js';
 import { sfx } from '../audio/sfx.js';
 import { MUS } from '../audio/bgm.js';
@@ -112,6 +114,10 @@ class RosterStage3D {
     frontFill.position.set(-2.6, 1.8, 3.4);
     const rim = new THREE.DirectionalLight(0xb8e0ff, 1.25);
     rim.position.set(-1.6, 2.7, -3.6);
+    this.hemi = hemi;
+    this.frontKey = frontKey;
+    this.frontFill = frontFill;
+    this.rim = rim;
     scene.add(hemi, frontKey, frontFill, rim);
 
     // Carved Stone Dais Pedestal + Golden Runic Inlay Ring
@@ -214,6 +220,7 @@ class RosterStage3D {
     this.cam = cam;
     this.composer = composer;
     this.bloom = bloom;
+    this.applyLightingForStyle(getRenderStyle());
 
     // 360-degree drag orbit & wheel zoom
     R.domElement.addEventListener('pointerdown', (e) => {
@@ -243,7 +250,66 @@ class RosterStage3D {
     this.resize();
   }
 
+  applyLightingForStyle(styleMode) {
+    if (!this.R || !this.hemi) return;
+    if (styleMode === 'anime_cel') {
+      // Plan A: Crisp vibrant Japanese cel-shaded anime studio lighting
+      this.R.toneMappingExposure = 1.04;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.45;
+      this.hemi.color.setHex(0xfffdf8);
+      this.hemi.groundColor.setHex(0xb4c2e0);
+      this.hemi.intensity = 1.12;
+      this.frontKey.color.setHex(0xfffaf2);
+      this.frontKey.intensity = 1.28;
+      this.frontKey.position.set(1.4, 2.8, 4.2);
+      this.frontFill.color.setHex(0xebf2ff);
+      this.frontFill.intensity = 0.46;
+      this.rim.color.setHex(0xffffff);
+      this.rim.intensity = 0.72;
+      if (this.bloom) {
+        this.bloom.threshold = 1.18;
+        this.bloom.strength = 0.12;
+      }
+    } else if (styleMode === 'realistic_pbr') {
+      // Plan B: Refined adult dark-fantasy 3-point PBR RPG studio lighting (BDO / FFXVI)
+      this.R.toneMappingExposure = 1.06;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 1.08;
+      this.hemi.color.setHex(0xfff8f0);
+      this.hemi.groundColor.setHex(0x6e7896);
+      this.hemi.intensity = 0.94;
+      this.frontKey.color.setHex(0xfff4e4);
+      this.frontKey.intensity = 1.52;
+      this.frontKey.position.set(2.1, 3.0, 3.8);
+      this.frontFill.color.setHex(0xdce8ff);
+      this.frontFill.intensity = 0.62;
+      this.rim.color.setHex(0xc4e2ff);
+      this.rim.intensity = 1.48;
+      if (this.bloom) {
+        this.bloom.threshold = 1.08;
+        this.bloom.strength = 0.14;
+      }
+    } else {
+      this.R.toneMappingExposure = 1.04;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.72;
+      this.hemi.color.setHex(0xfff9f4);
+      this.hemi.groundColor.setHex(0x9aa4c8);
+      this.hemi.intensity = 1.05;
+      this.frontKey.color.setHex(0xfff7ee);
+      this.frontKey.intensity = 1.12;
+      this.frontKey.position.set(1.2, 2.5, 4.4);
+      this.frontFill.color.setHex(0xe4eeff);
+      this.frontFill.intensity = 0.56;
+      this.rim.color.setHex(0xb8e0ff);
+      this.rim.intensity = 1.25;
+      if (this.bloom) {
+        this.bloom.threshold = 1.08;
+        this.bloom.strength = 0.14;
+      }
+    }
+  }
+
   setUnit(u, playFlourish = false) {
+    this.applyLightingForStyle(getRenderStyle());
     if (this.actorWrap) {
       this.scene.remove(this.actorWrap);
       this.actorWrap = null;
@@ -258,6 +324,7 @@ class RosterStage3D {
     this.rig = rig;
 
     tryUpgradeRigWithGlb(rig, u, wrap, {
+      renderStyle: getRenderStyle(),
       isCancelled: () => this.actorWrap !== wrap,
     });
 
@@ -713,6 +780,11 @@ export function openWorldRoster(initialTab = 'weapons', onClose = null) {
   });
 }
 
+export function refreshRosterRenderStyle(style) {
+  setRenderStyle(style);
+  if (stage3d) renderPanel(false);
+}
+
 export function getRosterStage() {
   return stage3d;
 }
@@ -759,6 +831,18 @@ export function bindRoster3DControls() {
     if (b.id === 'r3CamPose') {
       stage3d && stage3d.triggerFlourish();
       sfx.sel();
+      return;
+    }
+    if (b.id === 'r3StyleAnime') {
+      setRenderStyle('anime_cel');
+      sfx.sel();
+      renderPanel(false);
+      return;
+    }
+    if (b.id === 'r3StyleReal') {
+      setRenderStyle('realistic_pbr');
+      sfx.sel();
+      renderPanel(false);
       return;
     }
 

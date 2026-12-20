@@ -119,6 +119,7 @@ function fileToDataUri(relOrAbsPath) {
 }
 
 function buildImageTo3DPayload(unit, defaults, imageUrl, isV2 = true) {
+  const enablePbr = unit.enablePbr !== undefined ? unit.enablePbr : defaults.enable_pbr !== false;
   const base = {
     image_url: imageUrl,
     ai_model: unit.aiModel || defaults.ai_model || 'latest',
@@ -128,13 +129,13 @@ function buildImageTo3DPayload(unit, defaults, imageUrl, isV2 = true) {
     target_polycount: unit.polycount || defaults.target_polycount || 30000,
     target_formats: defaults.target_formats || ['glb'],
     should_texture: true,
-    enable_pbr: defaults.enable_pbr !== false,
+    enable_pbr: enablePbr,
     texture_prompt: unit.texturePrompt || unit.aPosePrompt || '',
   };
   if (isV2) {
-    base.geometry_resolution = defaults.geometry_resolution || '2k';
-    base.texture_model = defaults.texture_model || 'meshy-7';
-    base.texture_resolution = defaults.texture_resolution || '2k';
+    base.geometry_resolution = unit.geometryResolution || defaults.geometry_resolution || '2k';
+    base.texture_model = unit.textureModel || defaults.texture_model || 'meshy-7';
+    base.texture_resolution = unit.textureResolution || defaults.texture_resolution || '2k';
     base.remove_lighting = true;
     base.image_enhancement = true;
     base.origin_at = 'bottom';
@@ -361,7 +362,7 @@ async function runUnit(unit, defaults, manifest, opts, apiKey) {
   return { status: 'completed', bytes };
 }
 
-function validateRoster(roster) {
+function validateRoster(roster, selectedIds = null) {
   const errors = [];
   if (!roster || !Array.isArray(roster.units) || !roster.units.length) {
     errors.push('Roster must contain a non-empty units array.');
@@ -373,6 +374,7 @@ function validateRoster(roster) {
     else if (seen.has(u.unitId)) errors.push(`Duplicate unitId: ${u.unitId}`);
     seen.add(u.unitId);
 
+    if (selectedIds && !selectedIds.has(u.unitId)) continue;
     if (!u.name) errors.push(`${u.unitId}: missing name`);
     if (typeof u.heightMeters !== 'number' || u.heightMeters < 0.8 || u.heightMeters > 3.0) {
       errors.push(`${u.unitId}: invalid heightMeters (${u.heightMeters})`);
@@ -400,7 +402,8 @@ async function main() {
     process.exit(1);
   }
 
-  const errors = validateRoster(roster);
+  const selectedIds = opts.unit ? new Set([opts.unit]) : null;
+  const errors = validateRoster(roster, selectedIds);
   if (errors.length) {
     console.error('Roster validation failed:');
     errors.forEach((e) => console.error(`  - ${e}`));
