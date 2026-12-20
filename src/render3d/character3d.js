@@ -15,30 +15,16 @@ const glbProbeCache = new Map();
 const availableUnitModels = new Set(assetManifest.unitModels || []);
 let sharedLoader = null;
 
-/* Active 3D art style mode for A/B comparison & runtime switching:
- *   'anime_cel'     -> Plan A: Pure Japanese Cel-Shaded Anime (MeshToonMaterial + 3-step ramp + Inverted-Hull Outline)
- *   'realistic_pbr' -> Plan B: Pure Adult Realistic Dark Fantasy (MeshStandardMaterial + PMREM + Studio 3-Point PBR, NO outline)
- *   'auto'          -> Default hybrid luminous anime+PBR shading
- */
-let currentRenderStyle = (() => {
-  try {
-    const q = new URLSearchParams(window.location.search).get('style');
-    if (q === 'anime' || q === 'anime_cel') return 'anime_cel';
-    if (q === 'realistic' || q === 'realistic_pbr') return 'realistic_pbr';
-  } catch {
-    // ignore
-  }
-  return 'auto';
-})();
+/* Plan A Locked Default: 100% Pure Japanese Cel-Shaded Anime + Fine Skeletal Outline */
+let currentRenderStyle = 'anime_cel';
 
 export function getRenderStyle() {
   return currentRenderStyle;
 }
 
 export function setRenderStyle(style) {
-  if (style === 'anime' || style === 'anime_cel') currentRenderStyle = 'anime_cel';
-  else if (style === 'realistic' || style === 'realistic_pbr') currentRenderStyle = 'realistic_pbr';
-  else currentRenderStyle = 'auto';
+  if (style === 'realistic' || style === 'realistic_pbr') currentRenderStyle = 'realistic_pbr';
+  else currentRenderStyle = 'anime_cel';
   return currentRenderStyle;
 }
 
@@ -1425,12 +1411,7 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
 export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   const styleMode = opts.renderStyle || currentRenderStyle;
   const cid = canonIdOf(u);
-  const styleCands = [];
-  if (cid === 'serena') {
-    if (styleMode === 'anime_cel') styleCands.push('serena_pure_anime');
-    else if (styleMode === 'realistic_pbr') styleCands.push('serena_pure_realistic');
-  }
-  const cands = [...styleCands, cid, u.part, u.cls && artOf(u)].filter(Boolean);
+  const cands = [cid, u.part, u.cls && artOf(u)].filter(Boolean);
   const gltf = await probeAndLoadUnitGlb(cands);
   if (!gltf) return false;
   if (opts.isCancelled && opts.isCancelled()) return false;

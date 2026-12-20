@@ -26,21 +26,13 @@
     "grunwald": {
       "unitId": "grunwald",
       "status": "completed",
-      "imageTo3dTaskId": "01a294b6-5d5d-761d-b931-b7d8d7b5f6bc",
-      "imageTo3dPollUrl": "/openapi/v1/image-to-3d/01a294b6-5d5d-761d-b931-b7d8d7b5f6bc",
-      "updatedAt": "2026-12-20T18:30:00.547Z",
-      "riggingTaskId": "01a294b7-856e-723f-a23c-af2e0e9cba8b",
-      "riggingPollUrl": "/openapi/v1/rigging/01a294b7-856e-723f-a23c-af2e0e9cba8b",
-      "basicAnimations": [
-        "walking_glb_url",
-        "walking_fbx_url",
-        "walking_armature_glb_url",
-        "running_glb_url",
-        "running_fbx_url",
-        "running_armature_glb_url"
-      ],
+      "imageTo3dTaskId": "01a2955c-c60b-70b7-8ce4-b644d2dab521",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a2955c-c60b-70b7-8ce4-b644d2dab521",
+      "updatedAt": "2026-12-20T21:31:21.297Z",
+      "riggingTaskId": "01a2955d-8a24-777f-a7b7-df413badbf8f",
+      "riggingPollUrl": "/openapi/v2/tasks/01a2955d-8a24-777f-a7b7-df413badbf8f",
       "output": "public/assets/models/units/grunwald.glb",
-      "bytes": 10041068
+      "bytes": 5205024
     },
     "serena_pure_anime": {
       "unitId": "serena_pure_anime",
@@ -63,6 +55,28 @@
       "riggingPollUrl": "/openapi/v2/tasks/01a29538-b1db-7669-a7ec-6c3d0b2e091b",
       "output": "public/assets/models/units/serena_pure_realistic.glb",
       "bytes": 12381636
+    },
+    "isolde": {
+      "unitId": "isolde",
+      "status": "completed",
+      "imageTo3dTaskId": "01a2955c-e5b4-73d9-8a3e-651ca60c2a6f",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a2955c-e5b4-73d9-8a3e-651ca60c2a6f",
+      "updatedAt": "2026-12-20T21:31:29.303Z",
+      "riggingTaskId": "01a2955d-a9ad-762c-9559-157aa83fda92",
+      "riggingPollUrl": "/openapi/v2/tasks/01a2955d-a9ad-762c-9559-157aa83fda92",
+      "output": "public/assets/models/units/isolde.glb",
+      "bytes": 4644216
+    },
+    "julian": {
+      "unitId": "julian",
+      "status": "completed",
+      "imageTo3dTaskId": "01a2955d-04ea-72b8-bf1a-0424f4f0a959",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a2955d-04ea-72b8-bf1a-0424f4f0a959",
+      "updatedAt": "2026-12-20T21:31:44.966Z",
+      "riggingTaskId": "01a2955d-e6f2-726d-8399-e5dcb9d35de2",
+      "riggingPollUrl": "/openapi/v2/tasks/01a2955d-e6f2-726d-8399-e5dcb9d35de2",
+      "output": "public/assets/models/units/julian.glb",
+      "bytes": 4701108
     }
   }
 }

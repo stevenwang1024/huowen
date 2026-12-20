@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createSafeBloomComposer } from './postSafe.js';
 import { THEME, TS } from '../../data/constants.js';
 import { ctxState, clamp } from '../engine/state.js';
-import { setupProceduralEnvironment } from './env3d.js';
+import { setupAnimeSkybox } from './animeFx.js';
 import { buildTerrain3D, H } from './terrain3d.js';
 import { buildProps3D } from './props3d.js';
 import { buildWeather3D } from './weather3d.js';
@@ -53,31 +53,32 @@ export function init3D() {
   box.insertBefore(hud, el.nextSibling);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(th.fog, 0.0115);
+  scene.fog = new THREE.FogExp2(th.fog, 0.0085);
 
   const cam = new THREE.PerspectiveCamera(32, 1.45, 0.1, 260);
 
-  // Procedural PMREM HDRI Environment Map + Atmospheric Sky Dome
-  const env = setupProceduralEnvironment(R, scene, ctxState.CH.theme || 'grass', {
-    envIntensity: 0.95,
+  // Plan A High-Resolution Equirectangular Anime Skybox + PMREM Environment
+  const env = setupAnimeSkybox(R, scene, ctxState.CH.theme || 'grass', {
+    envIntensity: 0.65,
     skyRadius: 135,
     skyCenter: new THREE.Vector3(cols / 2, 0, rows / 2),
   });
+  if (env.skyDome) env.skyDome.rotation.y = Math.PI * 0.5;
 
-  // NaN-Safe EffectComposer Post-Processing Pipeline (RenderPass + Soft Cinematic UnrealBloomPass + OutputPass)
+  // NaN-Safe EffectComposer Post-Processing Pipeline (RenderPass + Soft Crisp UnrealBloomPass + OutputPass)
   const { composer, bloom: bloomPass } = createSafeBloomComposer(R, scene, cam, {
     width: 800,
     height: 550,
-    strength: 0.24,
-    radius: 0.45,
-    threshold: 0.86,
+    strength: 0.18,
+    radius: 0.42,
+    threshold: 0.88,
   });
 
-  // Crisp Three Houses-style 3-Point Atmospheric Lighting: Sky Hemisphere + Sculpting Sun + Cool/Warm Rim
-  const hemi = new THREE.HemisphereLight(th.hemiSky || 0xebf6ff, th.hemiGround || 0x627348, 1.15);
+  // Crisp Fire Emblem Engage-style Cel-Shaded Luminous Daylight 3-Point Lighting
+  const hemi = new THREE.HemisphereLight(th.hemiSky || 0xf4faff, th.hemiGround || 0x728a62, 1.32);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(th.sunColor || 0xfff5e0, th.sunIntensity || 2.6);
+  const sun = new THREE.DirectionalLight(th.sunColor || 0xfff7e6, Math.min(2.15, (th.sunIntensity || 2.4) * 0.85));
   sun.position.set(cols * 0.18 - 8, 18, rows * 0.15 - 6);
   sun.target.position.set(cols / 2, 0, rows / 2);
   sun.castShadow = true;
@@ -265,9 +266,9 @@ export function draw3D() {
   drawOverlay(g);
   G3.ovTex.needsUpdate = true;
 
-  // Update animated water, flags, weather, 3D articulated characters, and 3D spatial VFX
+  // Update animated water, flags, GLSL cel flames, weather, 3D articulated characters, and 3D spatial VFX
   G3.terrain.update(T);
-  G3.props.update(T);
+  G3.props.update(T, dt);
   G3.weather.update(T);
   G3.chars.update(T, G3.combatCam.blend > 0.35);
   G3.combatCam.updateVFX(dt);

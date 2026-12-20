@@ -1,8 +1,13 @@
 import * as THREE from 'three';
 import { createSafeBloomComposer } from './postSafe.js';
 import { WORLD_NODES, WORLD_ROADS } from '../../data/worldmap.js';
-import { setupProceduralEnvironment } from './env3d.js';
-import { getPBRSet } from './pbrTextures.js';
+import {
+  setupAnimeSkybox,
+  loadAnimePropGlb,
+  createStylizedOceanShader,
+  getAnimeToonRamp,
+  createWavingBannerMesh,
+} from './animeFx.js';
 import {
   buildRealisticHumanoid3D,
   resolveActorDescriptor,
@@ -135,6 +140,8 @@ export class WorldMap3D {
     this.marchPath = null;
     this.marchT = 0;
     this.marchOnArrive = null;
+    this.propsPending = 0;
+    this.wavingBanners = [];
 
     this._init();
   }
@@ -154,31 +161,34 @@ export class WorldMap3D {
     this.container.appendChild(R.domElement);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x9ab8ce, 0.014);
-    const cam = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, 200);
+    scene.fog = new THREE.FogExp2(0x9bd6f8, 0.0085);
+    const cam = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, 220);
 
-    this.envHandle = setupProceduralEnvironment(R, scene, 'world', {
-      envIntensity: 0.95,
-      skyRadius: 95,
+    this.envHandle = setupAnimeSkybox(R, scene, 'world', {
+      envIntensity: 0.65,
+      skyRadius: 115,
     });
+    if (this.envHandle && this.envHandle.skyDome) {
+      this.envHandle.skyDome.rotation.y = Math.PI * 0.5;
+    }
 
-    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x4c5d42, 1.05);
-    const sun = new THREE.DirectionalLight(0xfff0d4, 2.55);
+    const hemi = new THREE.HemisphereLight(0xf6fbff, 0x628e58, 1.32);
+    const sun = new THREE.DirectionalLight(0xfff8e8, 2.05);
     sun.position.set(14, 22, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.bias = -0.0006;
     Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 2, far: 55 });
-    const rim = new THREE.DirectionalLight(0x9ec8ff, 0.72);
+    const rim = new THREE.DirectionalLight(0x9cd8ff, 0.72);
     rim.position.set(-14, 9, -12);
     scene.add(hemi, sun, rim);
 
     const { composer, bloom } = createSafeBloomComposer(R, scene, cam, {
       width: 960,
       height: 600,
-      strength: 0.25,
-      radius: 0.5,
-      threshold: 0.84,
+      strength: 0.16,
+      radius: 0.4,
+      threshold: 0.88,
     });
 
     this.R = R;
@@ -207,14 +217,14 @@ export class WorldMap3D {
     const pos = geo.attributes.position;
     const cols = new Float32Array(pos.count * 3);
 
-    const cSnow = new THREE.Color('#e8eff7');
-    const cRock = new THREE.Color('#6b727a');
-    const cScorch = new THREE.Color('#4a4344');
-    const cGrass = new THREE.Color('#5a8646');
-    const cForest = new THREE.Color('#346032');
-    const cSand = new THREE.Color('#d4b172');
-    const cShore = new THREE.Color('#c8b78b');
-    const cRiver = new THREE.Color('#3a7396');
+    const cSnow = new THREE.Color('#f4faff');
+    const cRock = new THREE.Color('#74869c');
+    const cScorch = new THREE.Color('#5a4e5e');
+    const cGrass = new THREE.Color('#64ba56');
+    const cForest = new THREE.Color('#3a8c4a');
+    const cSand = new THREE.Color('#eed486');
+    const cShore = new THREE.Color('#f4e4ae');
+    const cRiver = new THREE.Color('#36a4de');
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -223,41 +233,35 @@ export class WorldMap3D {
       const h = continentHeight(x, z);
       pos.setY(i, h);
 
-      // Biome vertex coloring
+      // Vibrant Breath of the Wild / Fire Emblem Engage biome vertex coloring
       if (h < -0.05) {
         tmp.copy(cRiver);
-      } else if (h < 0.08) {
+      } else if (h < 0.09) {
         tmp.copy(cShore);
-      } else if (z < -2.3 && h > 0.72) {
-        tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 0.72) / 0.65));
+      } else if (z < -2.2 && h > 0.68) {
+        tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - 0.68) / 0.6));
       } else if (x < -3.2 && z < -1.2) {
-        // Scorched Winter-Song Ruins region
-        tmp.copy(cScorch).lerp(cSnow, Math.max(0, (-2.8 - z) * 0.2));
-      } else if (x > 2.1 && z > 0.8) {
-        // Sunken Sand Desert
+        tmp.copy(cScorch).lerp(cSnow, Math.max(0, (-2.8 - z) * 0.22));
+      } else if (x > 2.0 && z > 0.7) {
         tmp.copy(cSand);
-      } else if (x < -1.0 && z > 2.6) {
-        // White-Elm Deep Forest
-        tmp.copy(cForest).lerp(cGrass, 0.35);
+      } else if (x < -0.8 && z > 2.5) {
+        tmp.copy(cForest).lerp(cGrass, 0.38);
       } else {
-        tmp.copy(cGrass).lerp(cRock, Math.max(0, (h - 0.7) * 0.6));
+        tmp.copy(cGrass).lerp(cRock, Math.max(0, (h - 0.75) * 0.5));
       }
 
-      // Subtle parchment contour variation
-      const v = 0.94 + Math.sin(x * 2.2) * Math.cos(z * 2.1) * 0.06;
-      cols[i * 3] = tmp.r * v;
-      cols[i * 3 + 1] = tmp.g * v;
-      cols[i * 3 + 2] = tmp.b * v;
+      const v = 0.96 + Math.sin(x * 2.1) * Math.cos(z * 2.0) * 0.04;
+      cols[i * 3] = Math.min(1, tmp.r * v);
+      cols[i * 3 + 1] = Math.min(1, tmp.g * v);
+      cols[i * 3 + 2] = Math.min(1, tmp.b * v);
     }
 
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geo.computeVertexNormals();
 
-    const landMat = new THREE.MeshStandardMaterial({
+    const landMat = new THREE.MeshToonMaterial({
       vertexColors: true,
-      roughness: 0.86,
-      metalness: 0.04,
-      flatShading: false,
+      gradientMap: getAnimeToonRamp(),
     });
     const land = new THREE.Mesh(geo, landMat);
     land.receiveShadow = true;
@@ -266,142 +270,138 @@ export class WorldMap3D {
   }
 
   _buildOceanAndClouds() {
-    const waterPbr = getPBRSet('waterNormal', 256);
-    this.oceanNorm = waterPbr.normalMap.clone();
-    this.oceanNorm.repeat.set(16, 16);
-    this.oceanNorm.needsUpdate = true;
-
-    const ocean = new THREE.Mesh(
-      new THREE.PlaneGeometry(110, 110),
-      new THREE.MeshStandardMaterial({
-        color: 0x1e5782,
-        normalMap: this.oceanNorm,
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        roughness: 0.12,
-        metalness: 0.58,
-        envMapIntensity: 1.45,
-      })
-    );
-    ocean.rotation.x = -Math.PI / 2;
-    ocean.position.y = -0.04;
-    ocean.receiveShadow = true;
-    this.scene.add(ocean);
-
-    // Drifting subtle translucent clouds along outer borders (never occluding map nodes)
+    this.oceanShader = createStylizedOceanShader(125, 125);
+    this.scene.add(this.oceanShader.mesh);
+    // High-res anime clouds are rendered cleanly by sky_worldmap_day.jpg skybox (no low hovering blobs occluding castle/labels)
     this.clouds = [];
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xf7fbff,
-      roughness: 0.95,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-    });
-    for (let i = 0; i < 6; i++) {
-      const cl = new THREE.Group();
-      for (let p = 0; p < 3; p++) {
-        const puff = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (p % 2) * 0.22, 10, 8), cloudMat);
-        puff.scale.set(1.6, 0.36, 1.0);
-        puff.position.set((p - 1) * 0.48, (p % 2) * 0.08, (p % 2) * 0.14);
-        cl.add(puff);
-      }
-      const edgeZ = i % 2 === 0 ? -7.2 - (i % 3) * 0.6 : 6.8 + (i % 3) * 0.5;
-      cl.position.set(-11 + i * 4.4, 3.8 + (i % 2) * 0.5, edgeZ);
-      this.scene.add(cl);
-      this.clouds.push({ mesh: cl, speed: 0.14 + (i % 3) * 0.04 });
-    }
   }
 
   _buildLandmarks() {
-    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xebe6dc, roughness: 0.45, metalness: 0.12 });
-    const roofBlue = new THREE.MeshStandardMaterial({ color: 0x2a4f8a, roughness: 0.48, metalness: 0.25 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6be58, roughness: 0.25, metalness: 0.88 });
-    const leafA = new THREE.MeshStandardMaterial({ color: 0x27572a, roughness: 0.85, flatShading: true });
-    const leafB = new THREE.MeshStandardMaterial({ color: 0x457c38, roughness: 0.82, flatShading: true });
-    const barkMat = new THREE.MeshStandardMaterial({ color: 0x563922, roughness: 0.9 });
-    const ruinMat = new THREE.MeshStandardMaterial({ color: 0x4b484c, roughness: 0.9 });
-    const snowMat = new THREE.MeshStandardMaterial({ color: 0xf0f6fc, roughness: 0.7 });
+    const ramp = getAnimeToonRamp();
+    const slateMat = new THREE.MeshToonMaterial({ color: 0x677c96, gradientMap: ramp });
+    const snowMat = new THREE.MeshToonMaterial({ color: 0xf4faff, gradientMap: ramp });
+    const ruinMat = new THREE.MeshToonMaterial({ color: 0x5c5868, gradientMap: ramp });
+    const sandColMat = new THREE.MeshToonMaterial({ color: 0xe6cb94, gradientMap: ramp });
 
-    // 1. White-Obsidian Royal Capital Citadel at (0.3, -0.5)
-    const cap = new THREE.Group();
+    const placeGlb = (propId, targetH, x, y, z, rotY = 0) => {
+      this.propsPending++;
+      loadAnimePropGlb(propId, targetH, { outlineFactor: 0.0013 })
+        .then((obj) => {
+          if (!obj) return;
+          obj.position.set(x, y, z);
+          obj.rotation.y = rotY;
+          this.scene.add(obj);
+        })
+        .finally(() => {
+          this.propsPending = Math.max(0, this.propsPending - 1);
+        });
+    };
+
+    // 1. White-Obsidian Royal Capital Citadel at (0.3, -0.5) — REAL Meshy anime castle keep GLB!
     const cy = Math.max(0.3, continentHeight(0.3, -0.5));
-    cap.position.set(0.3, cy, -0.5);
-    const keep = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.75, 0.85), marbleMat);
-    keep.position.y = 0.37;
-    keep.castShadow = true;
-    const spire = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.95, 6), roofBlue);
-    spire.position.y = 1.18;
-    spire.castShadow = true;
-    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), goldMat);
-    finial.position.y = 1.72;
-    cap.add(keep, spire, finial);
-    for (const [tx, tz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) {
-      const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.72, 8), marbleMat);
-      tw.position.set(tx, 0.36, tz);
-      const rf = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.36, 8), roofBlue);
-      rf.position.set(tx, 0.88, tz);
-      cap.add(tw, rf);
-    }
-    this.scene.add(cap);
+    placeGlb('prop_castle_keep', 2.45, 0.3, cy - 0.04, -0.5, 0.22);
 
-    // 2. White-Elm Miniature Forest Groves (South-West)
-    const forestSpots = [
-      [-5.4, 3.8], [-4.8, 5.1], [-3.8, 3.7], [-3.3, 4.7], [-2.2, 4.4], [-5.2, 2.7], [-1.7, 5.3], [-4.1, 5.5],
+    // 2. Fortress Watchtowers at Rimspine Pass, Black-Iron Mine & Tidalbreak Ford
+    const towerSpots = [
+      [1.4, -4.6, 1.38, -0.4],
+      [3.2, -1.6, 1.18, 0.6],
+      [-0.35, 1.25, 1.12, 0.25],
     ];
-    for (const [fx, fz] of forestSpots) {
-      const fy = continentHeight(fx, fz);
-      if (fy < 0.05) continue;
-      for (let k = 0; k < 3; k++) {
-        const px = fx + (k - 1) * 0.28;
-        const pz = fz + ((k % 2) - 0.5) * 0.25;
-        const t = new THREE.Group();
-        t.position.set(px, Math.max(0.05, continentHeight(px, pz)), pz);
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.22, 5), barkMat);
-        tr.position.y = 0.11;
-        const cr = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), k % 2 ? leafA : leafB);
-        cr.position.y = 0.28;
-        cr.castShadow = true;
-        t.add(tr, cr);
-        this.scene.add(t);
+    for (const [tx, tz, th, tr] of towerSpots) {
+      const ty = Math.max(0.12, continentHeight(tx, tz));
+      placeGlb('prop_watchtower', th, tx, ty - 0.03, tz, tr);
+    }
+
+    // 3. Real Meshy Stone Bridge spanning Tidalbreak Great River at Tidalbreak Ford
+    const bY = Math.max(0.05, continentHeight(-1.2, 1.8));
+    placeGlb('prop_stone_bridge', 0.64, -1.2, bY - 0.06, 1.8, 0.42);
+
+    // 4. White-Elm Lush Alpine Pine Groves — REAL Meshy anime pine tree GLBs!
+    const pineSpots = [
+      [-5.3, 3.7, 0.92, 0.2],
+      [-4.6, 4.9, 1.05, 1.4],
+      [-3.8, 3.6, 0.88, 2.3],
+      [-3.2, 4.6, 1.02, 0.8],
+      [-2.3, 4.2, 0.95, 3.1],
+      [-5.0, 2.7, 0.85, 1.9],
+      [-1.7, 5.1, 0.92, 4.0],
+      [-4.1, 5.4, 0.82, 2.7],
+      [-2.5, 2.9, 0.86, 0.5],
+      [1.2, 3.5, 0.82, 1.1],
+      [-2.6, -2.2, 0.92, 2.2],
+      [2.1, -3.2, 0.88, 3.8],
+    ];
+    for (const [px, pz, ph, pr] of pineSpots) {
+      const py = continentHeight(px, pz);
+      if (py < 0.04) continue;
+      placeGlb('prop_pine_tree', ph, px, py - 0.02, pz, pr);
+    }
+
+    // 5. Sculpted Organic Northern Frostspine Alpine Ridges (irregular faceted crags, NO sharp cones!)
+    const ridgeGeo = (rad, h, seed) => {
+      const g = new THREE.DodecahedronGeometry(1, 1);
+      const pos = g.attributes.position;
+      const colArr = new Float32Array(pos.count * 3);
+      const cSlate = new THREE.Color('#647b98');
+      const cMid = new THREE.Color('#8ca0b8');
+      const cSnow = new THREE.Color('#f4faff');
+      const tmpC = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {
+        let vx = pos.getX(i);
+        let vy = pos.getY(i);
+        let vz = pos.getZ(i);
+        const y01 = Math.max(0, (vy + 1) * 0.5);
+        const ang = Math.atan2(vz, vx);
+        const fold = 1 + 0.24 * Math.sin(ang * 3 + seed) + 0.15 * Math.cos(ang * 5 - seed * 1.4);
+        const taper = Math.pow(1 - y01 * 0.68, 0.85);
+        vx = vx * rad * fold * taper;
+        vz = vz * rad * 0.82 * fold * taper;
+        vy = y01 * h * (0.9 + 0.15 * Math.sin(ang * 2 + seed));
+        pos.setXYZ(i, vx, vy, vz);
+        tmpC.copy(cSlate).lerp(cMid, y01 * 0.7);
+        if (y01 > 0.52) tmpC.lerp(cSnow, Math.min(1, (y01 - 0.52) * 2.2));
+        colArr[i * 3] = tmpC.r;
+        colArr[i * 3 + 1] = tmpC.g;
+        colArr[i * 3 + 2] = tmpC.b;
       }
-    }
-
-    // 3. Northern Frostspine Jagged Slate-and-Snow Mountain Peaks (NO smooth white cones!)
-    const slateMat = new THREE.MeshStandardMaterial({ color: 0x525c68, roughness: 0.88, flatShading: true });
+      g.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+      g.computeVertexNormals();
+      return g;
+    };
+    const ridgeMat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp });
     const peakSpots = [
-      [-3.5, -4.8, 1.25], [-0.8, -5.3, 1.55], [2.4, -5.2, 1.6], [4.2, -4.5, 1.35], [-1.8, -3.7, 0.95], [0.5, -4.9, 1.3],
+      [-3.5, -4.8, 1.05, 1.15],
+      [-0.8, -5.3, 1.25, 1.38],
+      [2.5, -5.2, 1.28, 1.42],
+      [4.2, -4.5, 1.08, 1.15],
+      [-1.9, -3.9, 0.85, 0.88],
+      [0.6, -5.0, 1.12, 1.18],
     ];
-    for (const [mx, mz, mh] of peakSpots) {
-      const my = Math.max(0.2, continentHeight(mx, mz));
-      const mt = new THREE.Group();
-      mt.position.set(mx, my, mz);
-      const base = new THREE.Mesh(new THREE.ConeGeometry(mh * 0.56, mh, 7), slateMat);
-      base.position.y = mh * 0.35;
-      base.rotation.y = mx * 1.7;
-      base.castShadow = true;
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(mh * 0.31, mh * 0.5, 7), snowMat);
-      cap.position.y = mh * 0.62;
-      cap.rotation.y = base.rotation.y;
-      const spur = new THREE.Mesh(new THREE.ConeGeometry(mh * 0.34, mh * 0.62, 6), slateMat);
-      spur.position.set(mh * 0.26, mh * 0.22, mh * 0.14);
-      spur.castShadow = true;
-      mt.add(base, cap, spur);
-      this.scene.add(mt);
+    for (let idx = 0; idx < peakSpots.length; idx++) {
+      const [mx, mz, rad, mh] = peakSpots[idx];
+      const my = Math.max(0.18, continentHeight(mx, mz));
+      const m = new THREE.Mesh(ridgeGeo(rad, mh, idx * 2.3 + 0.7), ridgeMat);
+      m.position.set(mx, my - 0.14, mz);
+      m.rotation.y = idx * 1.1;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.scene.add(m);
     }
 
-    // Glowing Tidalbreak Great River ribbon winding across central continent
+    // Luminous Zelda-style turquoise Tidalbreak Great River ribbon
     const rPts = [];
     for (let x = -6.2; x <= 4.8; x += 0.55) {
       const rz = 1.6 + Math.sin(x * 0.38) * 1.15;
-      rPts.push(new THREE.Vector3(x, Math.max(0.03, continentHeight(x, rz)) + 0.05, rz));
+      rPts.push(new THREE.Vector3(x, Math.max(0.03, continentHeight(x, rz)) + 0.06, rz));
     }
     const riverRibbon = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 40, 0.14, 6, false),
-      new THREE.MeshStandardMaterial({ color: 0x3b8ac4, roughness: 0.12, metalness: 0.58 })
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 42, 0.16, 6, false),
+      new THREE.MeshBasicMaterial({ color: 0x3ebcf0 })
     );
-    riverRibbon.scale.set(1, 0.18, 1);
+    riverRibbon.scale.set(1, 0.16, 1);
     this.scene.add(riverRibbon);
 
-    // 4. Northwestern Scorched Winter-Song Ruins (monoliths + eerie embers)
+    // 6. Northwestern Scorched Winter-Song Ruins monoliths
     for (const [rx, rz] of [[-5.9, -3.1], [-5.2, -3.9], [-6.1, -3.8]]) {
       const ry = Math.max(0.1, continentHeight(rx, rz));
       const ob = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.52, 0.16), ruinMat);
@@ -411,18 +411,18 @@ export class WorldMap3D {
       this.scene.add(ob);
     }
 
-    // 5. Southeastern Desert Oasis & Sunken Temple Columns
+    // 7. Southeastern Desert Oasis & Sunken Temple Columns
     const oasisY = Math.max(0.12, continentHeight(4.8, 3.8));
     const oasis = new THREE.Mesh(
-      new THREE.CircleGeometry(0.55, 18),
-      new THREE.MeshStandardMaterial({ color: 0x2ca2b8, roughness: 0.12, metalness: 0.45 })
+      new THREE.CircleGeometry(0.58, 18),
+      new THREE.MeshBasicMaterial({ color: 0x3ac8dc })
     );
     oasis.rotation.x = -Math.PI / 2;
-    oasis.position.set(4.8, oasisY + 0.04, 3.8);
+    oasis.position.set(4.8, oasisY + 0.05, 3.8);
     this.scene.add(oasis);
     for (const [px, pz] of [[5.8, 3.0], [5.1, 2.8], [5.6, 3.6]]) {
       const py = Math.max(0.15, continentHeight(px, pz));
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.48, 7), new THREE.MeshStandardMaterial({ color: 0xd8bd88, roughness: 0.78 }));
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.48, 7), sandColMat);
       col.position.set(px, py + 0.24, pz);
       col.castShadow = true;
       this.scene.add(col);
@@ -546,28 +546,26 @@ export class WorldMap3D {
 
     tryUpgradeRigWithGlb(rig, serenaDesc, actorScaleWrap);
 
-    // Tall Frost-Crow banner pole beside Serena
+    // Tall Frost-Crow heraldic standard beside Serena (GLSL wind-waving swallowtail pennant)
     const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.022, 0.026, 1.55, 6),
-      new THREE.MeshStandardMaterial({ color: 0xe6be58, metalness: 0.85, roughness: 0.25 })
+      new THREE.CylinderGeometry(0.022, 0.026, 1.72, 6),
+      new THREE.MeshToonMaterial({ color: 0xf0ca62, gradientMap: getAnimeToonRamp() })
     );
-    pole.position.set(-0.36, 0.78, -0.15);
-    const flag = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.54, 0.36, 5, 2),
-      new THREE.MeshStandardMaterial({
-        color: 0x2b62b8,
-        emissive: 0x1a3e7a,
-        emissiveIntensity: 0.35,
-        side: THREE.DoubleSide,
-      })
+    pole.position.set(-0.42, 0.86, -0.15);
+    const bar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.016, 0.016, 0.44, 6),
+      new THREE.MeshToonMaterial({ color: 0xf0ca62, gradientMap: getAnimeToonRamp() })
     );
-    flag.position.set(-0.08, 1.32, -0.15);
-    heroWrap.add(pole, flag);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(-0.42, 1.68, -0.15);
+    const banner = createWavingBannerMesh(0.42, 0.72, '#2864cc', '#f6d46c');
+    banner.mesh.position.set(-0.42, 1.67, -0.15);
+    this.wavingBanners.push(banner);
+    heroWrap.add(pole, bar, banner.mesh);
 
     this.scene.add(heroWrap);
     this.heroWrap = heroWrap;
     this.heroRig = rig;
-    this.heroFlag = flag;
   }
 
   refreshStates() {
@@ -689,9 +687,9 @@ export class WorldMap3D {
       );
       this.cam.lookAt(this.focus);
 
-      // Animate ocean & drifting clouds
-      this.oceanNorm.offset.x = (this.t * 0.025) % 1;
-      this.oceanNorm.offset.y = (this.t * 0.015) % 1;
+      // Animate GLSL Zelda-style ocean foam & drifting anime clouds
+      if (this.oceanShader) this.oceanShader.update(this.t);
+      for (const b of this.wavingBanners) b.update(this.t);
       for (const cl of this.clouds) {
         cl.mesh.position.x += cl.speed * dt;
         if (cl.mesh.position.x > 14) cl.mesh.position.x = -14;
@@ -733,14 +731,6 @@ export class WorldMap3D {
       } else {
         updateProceduralRigPose(this.heroRig, moving ? 'move' : 'idle', this.t, 0, 0.5, 0, false);
       }
-
-      // Flutter Frost-Crow banner
-      const fp = this.heroFlag.geometry.attributes.position;
-      for (let i = 0; i < fp.count; i++) {
-        const lx = fp.getX(i);
-        fp.setZ(i, Math.sin(this.t * 6 - lx * 7) * 0.045 * ((lx + 0.27) / 0.54));
-      }
-      fp.needsUpdate = true;
 
       this.composer.render();
     };

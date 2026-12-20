@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WP } from '../../data/weapons.js';
+import { getAnimeToonRamp } from './animeFx.js';
 
 /* WeaponAttachmentSystem
  * High-detail multi-part 3D weapons scaled to 1:1 realistic 7.5-head character proportions (~1.82m tall).
@@ -19,26 +20,48 @@ const RIGHT_HAND_BONE_NAMES = [
   'rightHandAnchor',
 ];
 
-function matMetal(color, roughness = 0.24, metalness = 0.88, opts = {}) {
-  return new THREE.MeshStandardMaterial({
+/* Plan A Japanese Cel-Shaded Weapon Materials (crisp toon shading + zero oily PBR glare) */
+function matMetal(color, _roughness = 0.24, _metalness = 0.88, opts = {}) {
+  return new THREE.MeshToonMaterial({
     color: new THREE.Color(color),
-    roughness,
-    metalness,
-    emissive: new THREE.Color(opts.emissive || 0x000000),
-    emissiveIntensity: opts.emissiveIntensity ?? 0,
+    gradientMap: getAnimeToonRamp(),
+    emissive: new THREE.Color(opts.emissive || color),
+    emissiveIntensity: opts.emissive ? (opts.emissiveIntensity ?? 0.5) : 0.14,
     side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   });
 }
 
-function matCraft(color, roughness = 0.72, metalness = 0.08, opts = {}) {
-  return new THREE.MeshStandardMaterial({
+function matCraft(color, _roughness = 0.72, _metalness = 0.08, opts = {}) {
+  return new THREE.MeshToonMaterial({
     color: new THREE.Color(color),
-    roughness,
-    metalness,
-    emissive: new THREE.Color(opts.emissive || 0x000000),
-    emissiveIntensity: opts.emissiveIntensity ?? 0,
+    gradientMap: getAnimeToonRamp(),
+    emissive: new THREE.Color(opts.emissive || color),
+    emissiveIntensity: opts.emissive ? (opts.emissiveIntensity ?? 0.35) : 0.1,
     side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
   });
+}
+
+function addWeaponAnimeOutline(weaponGroup) {
+  const outlineMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color('#231a2e'),
+    side: THREE.BackSide,
+    depthWrite: true,
+  });
+  const meshes = [];
+  weaponGroup.traverse((o) => {
+    if (o.isMesh && !o.userData.isEnchantAura && !o.userData._isAnimeOutline) meshes.push(o);
+  });
+  for (const m of meshes) {
+    if (!m.geometry) continue;
+    const out = new THREE.Mesh(m.geometry, outlineMat);
+    out.userData._isAnimeOutline = true;
+    out.position.copy(m.position);
+    out.quaternion.copy(m.quaternion);
+    out.scale.copy(m.scale).multiplyScalar(1.07);
+    out.castShadow = false;
+    out.receiveShadow = false;
+    if (m.parent) m.parent.add(out);
+  }
 }
 
 function addEnchantmentAura(weaponGroup, upgradeLevel, bladeYStart, bladeYEnd, weaponType) {
@@ -378,6 +401,7 @@ export function buildDetailedWeapon3D(weaponId = 'iron_sword', upgradeLevel = 0)
     }
   });
 
+  addWeaponAnimeOutline(g);
   addEnchantmentAura(g, upgradeLevel, bladeStart, bladeEnd, wp.t);
   return g;
 }
@@ -440,11 +464,11 @@ export class WeaponAttachmentSystem {
       // Weapon mesh space: +Y = grip -> tip/blade direction.
       const desiredEuler = new THREE.Euler();
       if (wp.t === 'lance') {
-        // Commanding upright lance/halberd carry slightly pitched forward (spearhead up, zero clipping!)
-        desiredEuler.set(0.22, 0.0, -0.08, 'YXZ');
+        // Commanding upright royal guard lance carry (spearhead upright, zero torso clipping!)
+        desiredEuler.set(0.14, 0.0, -0.34, 'YXZ');
       } else if (wp.t === 'staff' || wp.t === 'anima' || wp.t === 'light') {
-        // Upright mage/cleric staff carry
-        desiredEuler.set(0.16, 0.0, -0.06, 'YXZ');
+        // Graceful upright mage/cleric staff carry beside shoulder
+        desiredEuler.set(0.10, 0.0, -0.44, 'YXZ');
       } else if (wp.t === 'bow') {
         desiredEuler.set(0.08, Math.PI * 0.5, 0.0, 'YXZ');
       } else if (wp.t === 'axe') {

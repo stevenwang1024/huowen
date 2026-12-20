@@ -1,0 +1,45 @@
+{
+  "updatedAt": "2026-12-20T21:30:22.723Z",
+  "props": {
+    "prop_castle_keep": {
+      "id": "prop_castle_keep",
+      "status": "completed",
+      "taskId": "01a2955b-0bb6-7619-b953-78e285cc28dd",
+      "updatedAt": "2026-12-20T21:30:06.565Z",
+      "output": "public/assets/models/props/prop_castle_keep.glb",
+      "bytes": 4589580
+    },
+    "prop_stone_bridge": {
+      "id": "prop_stone_bridge",
+      "status": "completed",
+      "taskId": "01a2955b-0cea-7175-8235-f42e2e17ae71",
+      "updatedAt": "2026-12-20T21:29:56.669Z",
+      "output": "public/assets/models/props/prop_stone_bridge.glb",
+      "bytes": 4241996
+    },
+    "prop_brazier": {
+      "id": "prop_brazier",
+      "status": "completed",
+      "taskId": "01a2955b-0e9e-71d3-bbab-830c3534f0db",
+      "updatedAt": "2026-12-20T21:29:36.451Z",
+      "output": "public/assets/models/props/prop_brazier.glb",
+      "bytes": 4004048
+    },
+    "prop_pine_tree": {
+      "id": "prop_pine_tree",
+      "status": "completed",
+      "taskId": "01a2955b-1075-750d-aa7b-6c20852b0a54",
+      "updatedAt": "2026-12-20T21:30:22.723Z",
+      "output": "public/assets/models/props/prop_pine_tree.glb",
+      "bytes": 3867472
+    },
+    "prop_watchtower": {
+      "id": "prop_watchtower",
+      "status": "completed",
+      "taskId": "01a2955b-1243-7338-b768-4f294cd0f3c9",
+      "updatedAt": "2026-12-20T21:29:57.468Z",
+      "output": "public/assets/models/props/prop_watchtower.glb",
+      "bytes": 4019720
+    }
+  }
+}

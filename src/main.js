@@ -31,7 +31,7 @@ import { syncHud, hideAll } from './ui/hud.js';
 import { bindDialogueControls } from './ui/dialogue.js';
 import { story, bindVnControls, getCutsceneStage } from './ui/vn.js';
 import { openCamp, openWorldRoster, bindCampControls, getRosterStage } from './ui/campUI.js';
-import { refreshRosterRenderStyle } from './ui/roster3dUI.js';
+import { refreshRosterRenderStyle, previewNamedActorInRoster } from './ui/roster3dUI.js';
 import { getRenderStyle, setRenderStyle } from './render3d/character3d.js';
 import {
   openWorldMap,
@@ -245,6 +245,7 @@ window.HW = {
     getCutsceneStage,
     getWorldMapInstance,
     getRosterStage,
+    previewNamedActorInRoster,
     getRenderStyle,
     setRenderStyle: (s) => {
       setRenderStyle(s);

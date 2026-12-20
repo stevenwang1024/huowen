@@ -40,6 +40,7 @@ import { setupProceduralEnvironment } from '../render3d/env3d.js';
 import { getPBRSet } from '../render3d/pbrTextures.js';
 import {
   buildRealisticHumanoid3D,
+  resolveActorDescriptor,
   updateProceduralRigPose,
   updateGlbBonePose,
   tryUpgradeRigWithGlb,
@@ -783,6 +784,22 @@ export function refreshRosterRenderStyle(style) {
   if (stage3d) renderPanel(false);
 }
 
+export function previewNamedActorInRoster(actorName) {
+  if (!stage3d) return;
+  const desc = resolveActorDescriptor(actorName);
+  stage3d.setUnit(desc, false);
+  const plate = $('r3HeroPlate');
+  if (plate) {
+    plate.innerHTML = `
+      <div class="r3-hp-name">${esc(desc.name)} <span class="r3-lv">Boss / 核心</span></div>
+      <div class="r3-hp-sub">纯日漫赛璐璐 · 30k 高精 3D 展示</div>
+      <div class="r3-hp-chips">
+        <span class="r3-out-chip">✦ 方案 A · 纯日漫赛璐璐</span>
+      </div>
+    `;
+  }
+}
+
 export function getRosterStage() {
   return stage3d;
 }
@@ -829,18 +846,6 @@ export function bindRoster3DControls() {
     if (b.id === 'r3CamPose') {
       stage3d && stage3d.triggerFlourish();
       sfx.sel();
-      return;
-    }
-    if (b.id === 'r3StyleAnime') {
-      setRenderStyle('anime_cel');
-      sfx.sel();
-      renderPanel(false);
-      return;
-    }
-    if (b.id === 'r3StyleReal') {
-      setRenderStyle('realistic_pbr');
-      sfx.sel();
-      renderPanel(false);
       return;
     }
 

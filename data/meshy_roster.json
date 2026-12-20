@@ -16,7 +16,7 @@
     "target_polycount": 30000,
     "target_formats": ["glb"],
     "skeleton_template": "mixamo",
-    "enable_pbr": true,
+    "enable_pbr": false,
     "outputDir": "public/assets/models/units"
   },
   "skinTemplates": {
@@ -40,44 +40,8 @@
       "mountType": null,
       "referenceImage": "assets/concepts/serena_apose.jpg",
       "refImage": "assets/concepts/serena_apose.jpg",
-      "aPosePrompt": "Full-body 3D game character in clean symmetrical A-pose, empty open hands, Japanese 3D anime face like Fire Emblem Three Houses / Granblue Fantasy Relink, tall 7.5-head realistic adult proportions, NOT photorealistic Western CGI, NOT chibi. Young female medieval fantasy knight, silver-ash layered braided hair, luminous porcelain Japanese anime face with vivid sapphire eyes and clean soft shading, ornate asymmetrical silver-and-sapphire Frost-Crow crest single shoulder pauldron, ivory-and-sapphire embroidered tunic with crossed leather waist belts, asymmetrical half-cape, sculpted metal filigree bracers and tall riding boots",
-      "texturePrompt": "luminous porcelain Japanese anime face with crisp vivid eyes and soft blush, zero muddy dark shadows on face, vibrant rich sapphire-blue and ivory-white colors, refined metallic silver filigree armor and crisp stitched leather straps"
-    },
-    {
-      "unitId": "serena_pure_anime",
-      "name": "塞蕾娜（方案 A · 纯日漫赛璐璐）",
-      "category": "ab_test",
-      "role": "A/B 纯日漫风候选（100% 对标图 1）",
-      "heightMeters": 1.76,
-      "polycount": 30000,
-      "enablePbr": false,
-      "skeletonTemplate": "mixamo",
-      "separateWeapon": true,
-      "weaponId": "rapier",
-      "separateMount": false,
-      "mountType": null,
-      "referenceImage": "assets/concepts/serena_pure_anime.jpg",
-      "refImage": "assets/concepts/serena_pure_anime.jpg",
-      "aPosePrompt": "100% pure Japanese cel-shaded anime 3D character in clean symmetrical A-pose, empty open hands, Fire Emblem Engage / Genshin Impact pure anime style, stylized anime hair clumps, clean crisp anime eyes and facial proportions, vibrant flat-colored knight tunic and asymmetrical cloak, zero realistic CGI skin or armor noise",
+      "aPosePrompt": "100% pure Japanese cel-shaded anime 3D character in clean symmetrical A-pose, empty open hands, Fire Emblem Engage / Genshin Impact pure anime style, stylized silver hair clumps with blue ribbon braid, crisp anime eyes, vibrant ivory-and-sapphire tunic and asymmetrical cape, zero realistic CGI skin or armor noise",
       "texturePrompt": "100% pure Japanese cel-shaded anime 3D character, clean flat vibrant anime colors, crisp anime eyes, stylized hair clumps, zero realistic texture noise, zero muddy shading"
-    },
-    {
-      "unitId": "serena_pure_realistic",
-      "name": "塞蕾娜（方案 B · 纯成人精致写实）",
-      "category": "ab_test",
-      "role": "A/B 纯精致写实风候选（100% 对标图 3）",
-      "heightMeters": 1.76,
-      "polycount": 30000,
-      "enablePbr": true,
-      "skeletonTemplate": "mixamo",
-      "separateWeapon": true,
-      "weaponId": "rapier",
-      "separateMount": false,
-      "mountType": null,
-      "referenceImage": "assets/concepts/serena_pure_realistic.jpg",
-      "refImage": "assets/concepts/serena_pure_realistic.jpg",
-      "aPosePrompt": "100% cohesive Korean-Japanese realistic dark fantasy 3D RPG beauty in clean symmetrical A-pose, empty open hands, Black Desert Online and Final Fantasy XVI realistic aesthetic, delicate realistic female knight face with natural skin shading, fine layered silver hair strands, ornate engraved dark steel asymmetrical shoulder pauldron, worn crossed leather belts, embroidered dark teal-and-ivory battle skirt, tall steel greaves, NO cartoon cel shading",
-      "texturePrompt": "100% cohesive Korean-Japanese realistic dark fantasy 3D RPG beauty like Black Desert Online and Final Fantasy XVI, realistic natural skin and delicate facial anatomy, fine hair strands, authentic engraved dark steel armor and worn leather straps, NO cartoon cel shading"
     },
     {
       "unitId": "grunwald",
@@ -86,6 +50,7 @@
       "role": "断潮领主（重甲将军 Boss）",
       "heightMeters": 1.94,
       "polycount": 30000,
+      "enablePbr": false,
       "skeletonTemplate": "mixamo",
       "separateWeapon": true,
       "weaponId": "steel_lance",
@@ -93,8 +58,8 @@
       "mountType": null,
       "referenceImage": "assets/concepts/grunwald_apose.jpg",
       "refImage": "assets/concepts/grunwald_apose.jpg",
-      "aPosePrompt": "Full-body 3D game character in clean symmetrical A-pose, empty open hands, Japanese 3D anime face like Fire Emblem Three Houses / Granblue Fantasy Relink, tall 7.5-head realistic adult proportions, NOT photorealistic Western CGI, NOT chibi. Towering broad-shouldered veteran dark-fantasy general Lord of Tidalbreak, sharp anime features with weathered grey-brown swept hair and trimmed beard, ornate gunmetal fluted heavy plate with embossed crimson tide-crest cuirass, asymmetrical massive wolf-fur mantled shoulder pauldron, tattered burgundy heraldic cape, heavy articulated steel sabatons, plain neutral backdrop",
-      "texturePrompt": "Japanese 3D anime veteran face with crisp stylized shading, heavy PBR gunmetal fluted plate armor with dark crimson enamel crests, asymmetrical wolf-fur shoulder mantle, battle-worn silver trim"
+      "aPosePrompt": "100% pure Japanese cel-shaded anime 3D character in clean symmetrical A-pose, empty open hands, Fire Emblem Engage / Genshin Impact pure anime style, towering veteran heavy general with stylized grey-brown hair and trimmed beard, crisp vibrant cel-shaded slate-steel asymmetrical armor with wolf-fur shoulder wrap and crimson crest cape, zero realistic CGI texture noise",
+      "texturePrompt": "100% pure Japanese cel-shaded anime 3D character, clean flat vibrant anime colors, crisp veteran anime face, stylized armor highlights and crimson cape, zero realistic texture noise, zero muddy shading"
     },
     {
       "unitId": "gareth",
@@ -166,15 +131,17 @@
       "category": "core",
       "role": "前王室魔导院学徒",
       "heightMeters": 1.83,
-      "polycount": 10500,
+      "polycount": 30000,
+      "enablePbr": false,
       "skeletonTemplate": "mixamo",
       "separateWeapon": true,
       "weaponId": "arcane_staff",
       "separateMount": false,
       "mountType": null,
-      "refImage": "public/assets/img/portraits/julian_normal.webp",
-      "aPosePrompt": "Full-body 3D game character in clean symmetrical A-pose, empty open hands, Japanese 3D anime face like Fire Emblem Three Houses / Granblue Fantasy Relink, tall 7.5-head realistic adult proportions, NOT photorealistic Western CGI, NOT chibi. Slender young male dark-fantasy mage scholar, sharp black anime hair, emerald eyes, high-collared slate-indigo tailored long coat with silver star-sigil embroidery, asymmetrical shoulder mantle, silver arcane pendant, tall dark boots",
-      "texturePrompt": "Japanese 3D anime face shading, deep charcoal-indigo wool coat with PBR metallic silver filigree, dark leather cross-strap"
+      "referenceImage": "assets/concepts/julian_apose.jpg",
+      "refImage": "assets/concepts/julian_apose.jpg",
+      "aPosePrompt": "100% pure Japanese cel-shaded anime 3D character in clean symmetrical A-pose, empty open hands, Fire Emblem Engage / Genshin Impact pure anime style, slender mage scholar with sharp black anime hair clumps and emerald eyes, vibrant indigo-and-silver asymmetrical mage coat with crisp hand-painted trim, zero realistic CGI texture noise",
+      "texturePrompt": "100% pure Japanese cel-shaded anime 3D character, clean flat vibrant anime colors, crisp anime emerald eyes, stylized black hair clumps, zero realistic texture noise, zero muddy shading"
     },
     {
       "unitId": "cecilia",
@@ -214,15 +181,17 @@
       "category": "core",
       "role": "蚀魂大魔导（终章 Boss）",
       "heightMeters": 1.79,
-      "polycount": 12000,
+      "polycount": 30000,
+      "enablePbr": false,
       "skeletonTemplate": "mixamo",
       "separateWeapon": true,
       "weaponId": "thunder",
       "separateMount": false,
       "mountType": null,
-      "refImage": "public/assets/img/portraits/isolde_normal.webp",
-      "aPosePrompt": "Full-body 3D game character in clean symmetrical A-pose, empty open hands, Japanese 3D anime face like Fire Emblem Three Houses / Granblue Fantasy Relink, tall 7.5-head realistic adult proportions, NOT photorealistic Western CGI, NOT chibi. Imposing pale female dark archmage, long straight raven-black anime hair, piercing amber-gold eyes, high-collared crimson and obsidian ceremonial mantle with asymmetrical gold eclipse filigree and golden chain clasp, floor-length slit dark robes",
-      "texturePrompt": "Japanese 3D anime face with pale luminous shading, deep crimson velvet mantle with PBR antique gold eclipse filigree, obsidian silk robes"
+      "referenceImage": "assets/concepts/isolde_apose.jpg",
+      "refImage": "assets/concepts/isolde_apose.jpg",
+      "aPosePrompt": "100% pure Japanese cel-shaded anime 3D character in clean symmetrical A-pose, empty open hands, Fire Emblem Engage / Genshin Impact pure anime style, striking dark archmage lady with long raven-black stylized anime hair, vibrant amber-gold anime eyes, dramatic crimson-and-obsidian asymmetrical mantle with gold eclipse filigree, zero realistic CGI texture noise",
+      "texturePrompt": "100% pure Japanese cel-shaded anime 3D character, clean flat vibrant anime colors, crisp anime amber-gold eyes, stylized dark hair and crimson-gold robes, zero realistic texture noise, zero muddy shading"
     },
     {
       "unitId": "balke",

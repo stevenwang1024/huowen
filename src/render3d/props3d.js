@@ -1,48 +1,15 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import assetManifest from 'virtual:asset-manifest';
 import { THEME } from '../../data/constants.js';
 import { ctxState, inb, rng } from '../engine/state.js';
 import { H } from './terrain3d.js';
 import { getPBRSet } from './pbrTextures.js';
-
-const propGlbCache = new Map();
-const availableProps = new Set(assetManifest.propModels || []);
-let sharedLoader = null;
-
-function getGltfLoader() {
-  if (!sharedLoader) {
-    sharedLoader = new GLTFLoader();
-    const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
-    sharedLoader.setDRACOLoader(draco);
-  }
-  return sharedLoader;
-}
-
-async function tryLoadPropGlb(name) {
-  if (propGlbCache.has(name)) return propGlbCache.get(name);
-  if (!availableProps.has(name)) {
-    propGlbCache.set(name, null);
-    return null;
-  }
-  const url = `assets/models/props/${name}.glb`;
-  try {
-    const gltf = await getGltfLoader().loadAsync(url);
-    gltf.scene.traverse((o) => {
-      if (o.isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
-    });
-    propGlbCache.set(name, gltf.scene);
-    return gltf.scene;
-  } catch {
-    propGlbCache.set(name, null);
-    return null;
-  }
-}
+import {
+  getAnimeToonRamp,
+  hasAnimePropGlb,
+  loadAnimePropGlb,
+  createCelFlameVFX,
+  createWavingBannerMesh,
+} from './animeFx.js';
 
 /* Build a jagged, angular, stratified mountain rock spire geometry with steep-cliff vs ridge-ledge vertex colors */
 function buildCragPeakGeo(radius, height, radialSegs, heightSegs, seedFn, themeKey) {
@@ -145,109 +112,88 @@ export function buildProps3D(scene, pickTargets) {
   const woodSet = getPBRSet('wood', 512);
   const roofSet = getPBRSet('roof', 512);
   const stoneSet = getPBRSet('stone', 512);
-  const rockSet = getPBRSet('rock', 512);
+  const ramp = getAnimeToonRamp();
 
-  // Warm dressed sandstone / limestone masonry for castle walls & bastions
-  const wallMat = new THREE.MeshStandardMaterial({
+  // Plan A Cel-Shaded Anime Masonry & Environmental Materials
+  const wallMat = new THREE.MeshToonMaterial({
     map: wallSet.map,
-    normalMap: wallSet.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughnessMap: wallSet.roughnessMap,
-    color: themeKey === 'castle' ? 0xd2c4b4 : themeKey === 'desert' ? 0xe5cca0 : 0xebe0cc,
-    roughness: 0.84,
-    metalness: 0.05,
+    color: themeKey === 'castle' ? 0xdccfc0 : themeKey === 'desert' ? 0xf0d8aa : 0xf4ead8,
+    gradientMap: ramp,
   });
-  const trimStoneMat = new THREE.MeshStandardMaterial({
+  const trimStoneMat = new THREE.MeshToonMaterial({
     map: stoneSet.map,
-    normalMap: stoneSet.normalMap,
-    normalScale: new THREE.Vector2(1.0, 1.0),
-    color: themeKey === 'desert' ? 0xd4ad76 : themeKey === 'castle' ? 0xb7a696 : 0xc6baa4,
-    roughness: 0.8,
-    metalness: 0.06,
+    color: themeKey === 'desert' ? 0xdec08c : themeKey === 'castle' ? 0xc4b4a4 : 0xd4c8b4,
+    gradientMap: ramp,
   });
-  const darkSlitMat = new THREE.MeshStandardMaterial({
-    color: 0x221b18,
-    roughness: 0.95,
+  const darkSlitMat = new THREE.MeshToonMaterial({
+    color: 0x26202a,
+    gradientMap: ramp,
   });
-  const mountainMat = new THREE.MeshStandardMaterial({
+  const mountainMat = new THREE.MeshToonMaterial({
     vertexColors: true,
-    normalMap: rockSet.normalMap,
-    normalScale: new THREE.Vector2(1.35, 1.35),
-    roughnessMap: rockSet.roughnessMap,
-    roughness: 0.9,
-    metalness: 0.04,
-    flatShading: true,
+    gradientMap: ramp,
   });
-  const woodMat = new THREE.MeshStandardMaterial({
+  const woodMat = new THREE.MeshToonMaterial({
     map: woodSet.map,
-    normalMap: woodSet.normalMap,
-    roughnessMap: woodSet.roughnessMap,
-    roughness: 0.82,
+    gradientMap: ramp,
   });
-  const darkWoodMat = new THREE.MeshStandardMaterial({
+  const darkWoodMat = new THREE.MeshToonMaterial({
     map: woodSet.map,
-    color: 0x5c3d24,
-    roughness: 0.88,
+    color: 0x725034,
+    gradientMap: ramp,
   });
-  const charWoodMat = new THREE.MeshStandardMaterial({
-    color: 0x2b2320,
-    roughness: 0.96,
+  const charWoodMat = new THREE.MeshToonMaterial({
+    color: 0x362d32,
+    gradientMap: ramp,
   });
-  const plasterMat = new THREE.MeshStandardMaterial({
-    color: 0xf4e8ce,
-    roughness: 0.9,
+  const plasterMat = new THREE.MeshToonMaterial({
+    color: 0xfaeed6,
+    gradientMap: ramp,
   });
-  const roofMat = new THREE.MeshStandardMaterial({
+  const roofMat = new THREE.MeshToonMaterial({
     map: roofSet.map,
-    normalMap: roofSet.normalMap,
-    roughnessMap: roofSet.roughnessMap,
-    color: themeKey === 'snow' ? 0xc86048 : 0xd85c40,
-    roughness: 0.7,
+    color: themeKey === 'snow' ? 0xd26850 : 0xe26246,
+    gradientMap: ramp,
   });
-  const warmWinMat = new THREE.MeshStandardMaterial({
-    color: 0xffdf8a,
-    emissive: 0xffa430,
-    emissiveIntensity: 1.55,
-    roughness: 0.25,
+  const warmWinMat = new THREE.MeshBasicMaterial({
+    color: 0xffe494,
   });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xe2b84c,
-    roughness: 0.28,
-    metalness: 0.85,
+  const goldMat = new THREE.MeshToonMaterial({
+    color: 0xf0c654,
+    gradientMap: ramp,
   });
-  const ironMat = new THREE.MeshStandardMaterial({
-    color: 0x454952,
-    roughness: 0.45,
-    metalness: 0.72,
+  const ironMat = new THREE.MeshToonMaterial({
+    color: 0x4e5462,
+    gradientMap: ramp,
   });
-  const velvetMat = new THREE.MeshStandardMaterial({
-    color: 0x94202e,
-    roughness: 0.78,
+  const velvetMat = new THREE.MeshToonMaterial({
+    color: 0xb62838,
+    gradientMap: ramp,
   });
-  const bannerMat = new THREE.MeshStandardMaterial({
-    color: themeKey === 'castle' || themeKey === 'ford' ? 0xc2382c : 0x3266b4,
-    roughness: 0.68,
-    side: THREE.DoubleSide,
+  const snowCapMat = new THREE.MeshToonMaterial({
+    color: 0xf4faff,
+    gradientMap: ramp,
   });
-  const snowCapMat = new THREE.MeshStandardMaterial({
-    color: 0xf0f6fc,
-    roughness: 0.72,
-  });
-  const leafMatA = new THREE.MeshStandardMaterial({ color: th.leaf[0], roughness: 0.85, flatShading: true });
-  const leafMatB = new THREE.MeshStandardMaterial({ color: th.leaf[1], roughness: 0.8, flatShading: true });
-  const flameMat = new THREE.MeshBasicMaterial({ color: 0xffb242 });
-  const emberMat = new THREE.MeshBasicMaterial({ color: 0xff5a22 });
+  const leafMatA = new THREE.MeshToonMaterial({ color: th.leaf[0], gradientMap: ramp });
+  const leafMatB = new THREE.MeshToonMaterial({ color: th.leaf[1], gradientMap: ramp });
+  const emberMat = new THREE.MeshBasicMaterial({ color: 0xff6228 });
 
   const animatedFlags = [];
+  const wavingBanners = [];
+  const celFlames = [];
   const flickeringFlames = [];
   const torchLights = [];
-  const propAnchors = [];
   const tileGroups = new Map(); // `${x},${y}` -> THREE.Group for dynamic tile updates (V->R, C->c)
+  let propsPending = 0;
 
   let lightBudget = 6; // Cap PointLights per map so framerate stays locked at 60fps
-  const addTorchLight = (parent, lx, ly, lz, intensity = 1.9, distance = 5.2) => {
-    if (lightBudget <= 0) return null;
+  const canAddLight = () => {
+    if (lightBudget <= 0) return false;
     lightBudget--;
+    return true;
+  };
+  const addTorchLight = (parent, lx, ly, lz, intensity = 1.9, distance = 5.2) => {
+    if (!canAddLight()) return null;
     const pl = new THREE.PointLight(0xffa448, intensity, distance, 1.8);
     pl.position.set(lx, ly, lz);
     parent.add(pl);
@@ -255,8 +201,35 @@ export function buildProps3D(scene, pickTargets) {
     return pl;
   };
 
+  const mountGlbProp = (parent, propId, targetHeight, pos = [0, 0, 0], rotY = 0, opts = {}) => {
+    if (!hasAnimePropGlb(propId)) return false;
+    propsPending++;
+    loadAnimePropGlb(propId, targetHeight, { outlineFactor: opts.outlineFactor ?? 0.0014 })
+      .then((obj) => {
+        if (!obj || !parent.parent) return;
+        obj.position.set(pos[0], pos[1], pos[2]);
+        obj.rotation.y = rotY;
+        if (opts.scale) obj.scale.set(opts.scale[0], opts.scale[1], opts.scale[2]);
+        if (opts.tint) {
+          const tintCol = new THREE.Color(opts.tint);
+          obj.traverse((ch) => {
+            if (ch.isMesh && !ch.userData._isAnimeOutline && ch.material && ch.material.color) {
+              ch.material = ch.material.clone();
+              ch.material.color.lerp(tintCol, opts.tintMix ?? 0.35);
+            }
+          });
+        }
+        parent.add(obj);
+      })
+      .finally(() => {
+        propsPending = Math.max(0, propsPending - 1);
+      });
+    return true;
+  };
+
   const isWall = (x, y) => inb(x, y) && ctxState.MAP[y][x] === '#';
   const isMtn = (x, y) => inb(x, y) && ctxState.MAP[y][x] === 'M';
+  const isWater = (x, y) => inb(x, y) && ctxState.MAP[y][x] === 'W';
 
   const buildVillageMesh = (cx, cz, gy) => {
     const g = new THREE.Group();
@@ -415,7 +388,6 @@ export function buildProps3D(scene, pickTargets) {
         }
 
         scene.add(g);
-        propAnchors.push({ type: 'mountain', group: g });
       }
 
       /* --- Warm Stone Castle Walls (#): chamfered stone plinth, crenellations, turrets & wall torches --- */
@@ -469,122 +441,75 @@ export function buildProps3D(scene, pickTargets) {
           }
         }
 
-        // Corner bastion turret + warm flickering torch sconce
-        if (exposedEdges.length >= 2 && (x + y) % 2 === 0) {
-          const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.39, 1.42, 8), wallMat);
-          turret.position.y = 0.71;
-          turret.castShadow = turret.receiveShadow = true;
-          g.add(turret);
-          const corbel = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.34, 0.12, 8), trimStoneMat);
-          corbel.position.y = 1.44;
-          g.add(corbel);
-          const cap = new THREE.Mesh(new THREE.ConeGeometry(0.43, 0.44, 8), roofMat);
-          cap.position.y = 1.72;
-          cap.castShadow = true;
-          g.add(cap);
+        // Corner bastion turret -> REAL Meshy anime watchtower GLB (zero blocky red cones!)
+        if (exposedEdges.length >= 2 && (x + y) % 2 === 0 && hasAnimePropGlb('prop_watchtower')) {
+          mountGlbProp(g, 'prop_watchtower', 1.85, [0, 0.1, 0], (x + y) * 0.5);
         } else if (exposedEdges.length >= 1 && (x * 3 + y * 5) % 4 === 0) {
-          // Wall torch sconce on exposed southern/front masonry
+          // Wall torch sconce with Plan A GLSL swaying cel flame
           const [, ox, oz] = exposedEdges[0];
-          const sconce = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.02, 0.22, 5), ironMat);
+          const sconce = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.24, 6), ironMat);
           sconce.position.set(ox * 1.28, 0.74, oz * 1.28);
           g.add(sconce);
-          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 5), flameMat);
-          flame.position.set(ox * 1.28, 0.91, oz * 1.28);
-          g.add(flame);
-          flickeringFlames.push({ mesh: flame, baseY: 0.91, phase: x * 5.1 + y * 3.7 });
-          addTorchLight(g, ox * 1.45, 1.02, oz * 1.45, themeKey === 'castle' ? 2.6 : 1.7, 5.5);
+          const fx = createCelFlameVFX(0.32, canAddLight());
+          fx.group.position.set(ox * 1.28, 0.86, oz * 1.28);
+          g.add(fx.group);
+          celFlames.push(fx);
         }
 
         scene.add(g);
-        propAnchors.push({ type: 'wall', group: g });
       }
 
-      /* --- Stone Arch Bridge (B) --- */
+      /* --- Stone Arch Bridge (B): REAL Meshy anime stone bridge GLB! --- */
       if (c === 'B') {
         const g = new THREE.Group();
         g.position.set(cx, 0, cz);
-        const deck = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 1.06), woodMat);
-        deck.position.y = 0.07;
-        deck.castShadow = deck.receiveShadow = true;
-        g.add(deck);
-        for (const sx of [-0.38, 0.38]) {
-          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.24, 1.06), trimStoneMat);
-          rail.position.set(sx, 0.15, 0);
-          rail.castShadow = rail.receiveShadow = true;
-          g.add(rail);
-          for (const pz of [-0.42, 0, 0.42]) {
-            const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.34, 0.15), wallMat);
-            post.position.set(sx, 0.19, pz);
-            post.castShadow = true;
-            g.add(post);
-          }
-          const pier = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.22), wallMat);
-          pier.position.set(sx, -0.1, 0);
-          g.add(pier);
-        }
         scene.add(g);
-        propAnchors.push({ type: 'bridge', group: g });
+        const horizWater = isWater(x - 1, y) || isWater(x + 1, y);
+        const bridgeRotY = horizWater ? Math.PI / 2 : 0;
+        if (!mountGlbProp(g, 'prop_stone_bridge', 0.56, [0, -0.1, 0], bridgeRotY, { scale: [1.05, 0.92, 1.05] })) {
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 1.06), woodMat);
+          deck.position.y = 0.07;
+          deck.castShadow = deck.receiveShadow = true;
+          g.add(deck);
+        }
       }
 
-      /* --- Forts / Watchtowers (T): warm stone keep, torch brazier & fluttering war banner --- */
+      /* --- Forts / Watchtowers (T): REAL Meshy anime watchtower + brazier GLSL flame + waving banner! --- */
       if (c === 'T') {
         const g = new THREE.Group();
         g.position.set(cx, gy, cz);
+        scene.add(g);
 
-        const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.16, 0.84), trimStoneMat);
-        base.position.y = 0.08;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.88), trimStoneMat);
+        base.position.y = 0.04;
         base.receiveShadow = true;
         g.add(base);
 
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.74, 8), wallMat);
-        tower.position.set(0, 0.47, -0.18);
-        tower.castShadow = tower.receiveShadow = true;
-        g.add(tower);
-
-        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.3, 0.14, 8), trimStoneMat);
-        crown.position.set(0, 0.88, -0.18);
-        crown.castShadow = true;
-        g.add(crown);
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          const b = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.11), wallMat);
-          b.position.set(Math.cos(a) * 0.29, 1.0, -0.18 + Math.sin(a) * 0.29);
-          b.castShadow = true;
-          g.add(b);
+        if (mountGlbProp(g, 'prop_watchtower', 1.65, [0, 0.05, -0.22], 0.15)) {
+          // Real Meshy brazier + GLSL cel flame beside the tower gate
+          if (mountGlbProp(g, 'prop_brazier', 0.42, [-0.34, 0.06, 0.28], 0)) {
+            const fx = createCelFlameVFX(0.34, canAddLight());
+            fx.group.position.set(-0.34, 0.44, 0.28);
+            g.add(fx.group);
+            celFlames.push(fx);
+          }
+          // GLSL wind-waving heraldic banner
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.82, 6), darkWoodMat);
+          pole.position.set(0.34, 0.45, 0.24);
+          const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6), goldMat);
+          bar.rotation.z = Math.PI / 2;
+          bar.position.set(0.34, 0.84, 0.24);
+          const bCol = themeKey === 'castle' || themeKey === 'ford' ? '#c83434' : '#2d66c4';
+          const banner = createWavingBannerMesh(0.28, 0.52, bCol, '#f4d06a');
+          banner.mesh.position.set(0.34, 0.83, 0.24);
+          g.add(pole, bar, banner.mesh);
+          wavingBanners.push(banner);
+        } else {
+          const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.35, 0.74, 8), wallMat);
+          tower.position.set(0, 0.47, -0.18);
+          tower.castShadow = tower.receiveShadow = true;
+          g.add(tower);
         }
-
-        const gate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.08), darkWoodMat);
-        gate.position.set(0, 0.22, 0.12);
-        g.add(gate);
-
-        const slit = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.15, 0.06), warmWinMat);
-        slit.position.set(0, 0.56, 0.11);
-        g.add(slit);
-
-        // Watchtower brazier flame + warm point light
-        const brazier = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.05, 0.14, 6), ironMat);
-        brazier.position.set(-0.24, 0.24, 0.22);
-        g.add(brazier);
-        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.15, 5), flameMat);
-        flame.position.set(-0.24, 0.36, 0.22);
-        g.add(flame);
-        flickeringFlames.push({ mesh: flame, baseY: 0.36, phase: x * 3 + y * 7 });
-        addTorchLight(g, -0.24, 0.58, 0.22, 1.85, 5.2);
-
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.62, 6), darkWoodMat);
-        pole.position.set(0.18, 1.26, -0.18);
-        g.add(pole);
-
-        const flagGeo = new THREE.PlaneGeometry(0.38, 0.2, 6, 2);
-        flagGeo.translate(0.19, 0, 0);
-        const flag = new THREE.Mesh(flagGeo, bannerMat);
-        flag.position.set(0.18, 1.44, -0.18);
-        flag.castShadow = true;
-        g.add(flag);
-        animatedFlags.push({ mesh: flag, phase: x * 1.7 + y * 2.3 });
-
-        scene.add(g);
-        propAnchors.push({ type: 'tower', group: g });
       }
 
       /* --- Villages (V) & Burned Ruins (R) --- */
@@ -592,7 +517,6 @@ export function buildProps3D(scene, pickTargets) {
         const g = buildVillageMesh(cx, cz, gy);
         scene.add(g);
         tileGroups.set(`${x},${y}`, g);
-        propAnchors.push({ type: 'house', group: g });
       }
       if (c === 'R') {
         const g = buildRuinsMesh(cx, cz, gy);
@@ -607,44 +531,46 @@ export function buildProps3D(scene, pickTargets) {
         tileGroups.set(`${x},${y}`, g);
       }
 
-      /* --- Forests (F) --- */
+      /* --- Forests (F): REAL Meshy anime pine tree GLB groves (non-desert) --- */
       if (c === 'F') {
         const g = new THREE.Group();
-        const spots = [
-          [-0.28, -0.26],
-          [0.28, -0.22],
-          [-0.24, 0.28],
-          [0.26, 0.26],
-        ];
-        for (const [ox, oz] of spots) {
-          if (r() < 0.22) continue;
-          const px = cx + ox + (r() - 0.5) * 0.08;
-          const pz = cz + oz + (r() - 0.5) * 0.08;
-          const py = Math.max(0, H(px, pz));
-          const s = 0.78 + r() * 0.44;
-          const tree = new THREE.Group();
-          tree.position.set(px, py, pz);
-
-          if (themeKey === 'snow') {
-            // Multi-tiered realistic alpine spruce with flared trunk & frosted boughs
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.03 * s, 0.068 * s, 0.34 * s, 7), darkWoodMat);
-            trunk.position.y = 0.17 * s;
-            trunk.castShadow = true;
-            tree.add(trunk);
-            for (let tier = 0; tier < 4; tier++) {
-              const rad = (0.27 - tier * 0.052) * s;
-              const ht = (0.28 - tier * 0.028) * s;
-              const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, ht, 8), tier % 2 ? leafMatA : leafMatB);
-              cone.position.y = (0.3 + tier * 0.16) * s;
-              cone.rotation.y = tier * 0.65 + r();
-              cone.castShadow = cone.receiveShadow = true;
-              tree.add(cone);
-              const snow = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.74, ht * 0.42, 8), snowCapMat);
-              snow.position.y = (0.38 + tier * 0.16) * s;
-              snow.rotation.y = cone.rotation.y;
-              tree.add(snow);
-            }
-          } else if (themeKey === 'desert') {
+        scene.add(g);
+        if (themeKey !== 'desert' && hasAnimePropGlb('prop_pine_tree')) {
+          const corners = [
+            [-0.29, -0.26],
+            [0.27, 0.25],
+            [0.28, -0.24],
+          ];
+          const count = r() < 0.35 ? 3 : 2;
+          for (let ti = 0; ti < count; ti++) {
+            const [ox, oz] = corners[ti];
+            const px = cx + ox + (r() - 0.5) * 0.08;
+            const pz = cz + oz + (r() - 0.5) * 0.08;
+            const py = Math.max(0, H(px, pz));
+            const h = 0.96 + r() * 0.38;
+            mountGlbProp(
+              g,
+              'prop_pine_tree',
+              h,
+              [px, py - 0.02, pz],
+              r() * Math.PI * 2,
+              themeKey === 'snow' ? { tint: '#d8f0ff', tintMix: 0.42 } : {}
+            );
+          }
+        } else {
+          const spots = [
+            [-0.28, -0.26],
+            [0.28, -0.22],
+            [-0.24, 0.28],
+          ];
+          for (const [ox, oz] of spots) {
+            if (r() < 0.25) continue;
+            const px = cx + ox;
+            const pz = cz + oz;
+            const py = Math.max(0, H(px, pz));
+            const s = 0.8 + r() * 0.35;
+            const tree = new THREE.Group();
+            tree.position.set(px, py, pz);
             const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.062 * s, 0.68 * s, 7), woodMat);
             trunk.position.y = 0.34 * s;
             trunk.rotation.z = (r() - 0.5) * 0.22;
@@ -658,40 +584,9 @@ export function buildProps3D(scene, pickTargets) {
               frond.castShadow = true;
               tree.add(frond);
             }
-          } else {
-            // Layered sculpted broad-leaf White-Elm / Oak with visible bark branches & rich multi-cluster canopy
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.042 * s, 0.088 * s, 0.42 * s, 7), darkWoodMat);
-            trunk.position.y = 0.21 * s;
-            trunk.castShadow = true;
-            tree.add(trunk);
-            for (const bAng of [0.6, 2.7, 4.8]) {
-              const limb = new THREE.Mesh(new THREE.CylinderGeometry(0.016 * s, 0.032 * s, 0.26 * s, 5), darkWoodMat);
-              limb.position.set(Math.cos(bAng) * 0.08 * s, 0.4 * s, Math.sin(bAng) * 0.08 * s);
-              limb.rotation.z = -Math.cos(bAng) * 0.58;
-              limb.rotation.x = Math.sin(bAng) * 0.58;
-              tree.add(limb);
-            }
-            const clusters = [
-              [0, 0.54, 0, 0.22, leafMatA],
-              [0.13, 0.48, 0.08, 0.16, leafMatB],
-              [-0.12, 0.5, -0.08, 0.17, leafMatA],
-              [0.05, 0.66, -0.04, 0.15, leafMatB],
-              [-0.06, 0.44, 0.11, 0.14, leafMatB],
-              [0.09, 0.58, -0.1, 0.13, leafMatA],
-            ];
-            for (const [bx, by, bz, br, mat] of clusters) {
-              const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry(br * s, 1), mat);
-              foliage.scale.set(1.12, 0.84, 1.08);
-              foliage.position.set(bx * s, by * s, bz * s);
-              foliage.rotation.set(r() * 3, r() * 3, 0);
-              foliage.castShadow = foliage.receiveShadow = true;
-              tree.add(foliage);
-            }
+            g.add(tree);
           }
-          g.add(tree);
         }
-        scene.add(g);
-        propAnchors.push({ type: themeKey === 'snow' ? 'tree_pine' : 'tree_oak', group: g });
       }
 
       /* --- Ruined Stone Pillars (P) --- */
@@ -718,69 +613,42 @@ export function buildProps3D(scene, pickTargets) {
         g.add(fallen);
 
         scene.add(g);
-        propAnchors.push({ type: 'pillar', group: g });
       }
 
-      /* --- Royal Throne (G): stepped dais, carpet runner, gilded throne, flanking braziers + warm light --- */
+      /* --- Royal Throne / Citadel Stronghold (G): REAL Meshy castle keep backdrop + flanking GLB braziers + GLSL flames! --- */
       if (c === 'G') {
         const g = new THREE.Group();
         g.position.set(cx, gy, cz);
+        scene.add(g);
 
-        const dais = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.92), trimStoneMat);
+        const dais = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.08, 0.94), trimStoneMat);
         dais.position.y = 0.04;
         dais.receiveShadow = true;
         g.add(dais);
 
-        const carpet = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.96), velvetMat);
-        carpet.position.set(0, 0.085, 0.04);
+        const carpet = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.024, 0.98), velvetMat);
+        carpet.position.set(0, 0.088, 0.04);
         g.add(carpet);
 
-        const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.1), goldMat);
-        back.position.set(0, 0.47, -0.34);
-        back.castShadow = true;
-        g.add(back);
+        // Majestic real Meshy anime castle keep crowning the northern fortress wall behind the throne (zero unit obstruction!)
+        mountGlbProp(g, 'prop_castle_keep', 3.15, [0, 0.15, -0.95], 0);
 
-        const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), velvetMat);
-        crest.position.set(0, 0.88, -0.34);
-        g.add(crest);
-
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.32), velvetMat);
-        seat.position.set(0, 0.15, -0.18);
-        seat.castShadow = true;
-        g.add(seat);
-
-        for (const bx of [-0.36, 0.36]) {
-          const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.05, 0.22, 6), goldMat);
-          bowl.position.set(bx, 0.19, -0.28);
-          bowl.castShadow = true;
-          g.add(bowl);
-          const flame = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.16, 5), flameMat);
-          flame.position.set(bx, 0.36, -0.28);
-          g.add(flame);
-          flickeringFlames.push({ mesh: flame, baseY: 0.36, phase: bx * 10 });
+        // Twin ornate Meshy iron braziers + custom GLSL cel flames flanking the throne
+        for (const bx of [-0.42, 0.42]) {
+          mountGlbProp(g, 'prop_brazier', 0.56, [bx, 0.06, -0.32], 0);
+          const fx = createCelFlameVFX(0.38, bx < 0 && canAddLight());
+          fx.group.position.set(bx, 0.56, -0.32);
+          g.add(fx.group);
+          celFlames.push(fx);
         }
-        addTorchLight(g, 0, 0.75, -0.22, 2.5, 6.2);
-
-        scene.add(g);
-        propAnchors.push({ type: 'throne', group: g });
       }
     }
   }
 
-  // Asynchronous external GLB prop override pass (non-blocking)
-  const uniqueTypes = [...new Set(propAnchors.map((a) => a.type))];
-  uniqueTypes.forEach((type) => {
-    tryLoadPropGlb(type).then((glbModel) => {
-      if (!glbModel) return;
-      for (const anchor of propAnchors) {
-        if (anchor.type !== type || !anchor.group.parent) continue;
-        while (anchor.group.children.length) anchor.group.remove(anchor.group.children[0]);
-        anchor.group.add(glbModel.clone(true));
-      }
-    });
-  });
-
   return {
+    get propsPending() {
+      return propsPending;
+    },
     updateTileProp(x, y, newChar) {
       const key = `${x},${y}`;
       const old = tileGroups.get(key);
@@ -801,7 +669,7 @@ export function buildProps3D(scene, pickTargets) {
         tileGroups.set(key, next);
       }
     },
-    update(t) {
+    update(t, dt = 0.016) {
       for (const f of animatedFlags) {
         const pos = f.mesh.geometry.attributes.position;
         for (let i = 0; i < pos.count; i++) {
@@ -809,6 +677,12 @@ export function buildProps3D(scene, pickTargets) {
           pos.setZ(i, Math.sin(t * 5.2 + f.phase - lx * 9) * 0.055 * (lx / 0.38));
         }
         pos.needsUpdate = true;
+      }
+      for (const b of wavingBanners) {
+        b.update(t);
+      }
+      for (const cf of celFlames) {
+        cf.update(t, dt);
       }
       for (const fl of flickeringFlames) {
         const s = 0.88 + Math.sin(t * 14 + fl.phase) * 0.16;
