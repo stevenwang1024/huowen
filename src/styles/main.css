@@ -376,4 +376,6 @@ canvas#map{display:block;width:100%;height:auto;cursor:pointer;touch-action:mani
   .r3-body{grid-template-columns:1fr;grid-template-rows:44% 56%}
   .wm-left-rail{display:none}
 }
+.glb-load-toast{position:fixed;right:18px;bottom:18px;z-index:9500;padding:8px 14px;border-radius:10px;background:rgba(15,21,34,.88);border:1px solid rgba(230,199,132,.55);color:#f7eccd;font:700 12px/1.3 "Noto Sans SC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45);backdrop-filter:blur(8px);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .22s ease,transform .22s ease}
+.glb-load-toast.show{opacity:1;transform:translateY(0)}
 @media(prefers-reduced-motion:reduce){.banner div.show{animation-duration:.01s}}

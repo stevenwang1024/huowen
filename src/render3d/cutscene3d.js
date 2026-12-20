@@ -6,6 +6,7 @@ import {
   loadAnimePropGlb,
   createCelFlameVFX,
   createWavingBannerMesh,
+  createTwilightRiverShader,
   getAnimeToonRamp,
 } from './animeFx.js';
 import {
@@ -250,16 +251,45 @@ export class Cutscene3DStage {
       quay.receiveShadow = true;
       g.add(quay);
 
-      // Shimmering golden-violet twilight river stretching beyond the stone arch
-      const river = new THREE.Mesh(
-        new THREE.PlaneGeometry(90, 60),
-        new THREE.MeshBasicMaterial({
-          color: 0x5c8ab8,
-        })
-      );
-      river.rotation.x = -Math.PI / 2;
-      river.position.set(0, -0.06, -32.8);
-      g.add(river);
+      // Flowing shimmering GLSL cel-shaded twilight river stretching beyond the stone arch!
+      const riverFx = createTwilightRiverShader(96, 62);
+      riverFx.mesh.position.set(0, -0.06, -32.8);
+      g.add(riverFx.mesh);
+      this.dynamicUpdaters.push((t) => riverFx.update(t));
+
+      // Layered misty distant alpine mountain silhouettes visible cleanly through the stone bridge arch
+      const buildMistyRidge = (width, maxH, zPos, hexCol, opacity, seed) => {
+        const segs = 36;
+        const geo = new THREE.PlaneGeometry(width, maxH, segs, 2);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          if (y > 0) {
+            const nx = x / (width * 0.5);
+            const hFactor =
+              0.38 +
+              0.34 * Math.abs(Math.sin(nx * 4.5 + seed)) +
+              0.22 * Math.cos(nx * 9.2 - seed * 1.3) +
+              0.12 * Math.sin(nx * 15.0 + seed * 0.7);
+            pos.setY(i, Math.max(0.25, hFactor * maxH));
+          } else {
+            pos.setY(i, -0.4);
+          }
+        }
+        geo.computeVertexNormals();
+        const mat = new THREE.MeshBasicMaterial({
+          color: hexCol,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(0, -0.05, zPos);
+        return mesh;
+      };
+      g.add(buildMistyRidge(68, 5.2, -34, 0x6c6588, 0.72, 0.9));
+      g.add(buildMistyRidge(76, 7.6, -46, 0x9b7e96, 0.52, 2.4));
 
       // Real Meshy 3D Anime Props framing the cinematic confrontation
       this._placeGlbProp(g, gen, 'prop_stone_bridge', 3.4, [0.0, -0.05, -6.4], 0.08);

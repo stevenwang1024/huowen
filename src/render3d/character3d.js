@@ -68,34 +68,111 @@ function getGltfLoader() {
   if (!sharedLoader) {
     sharedLoader = new GLTFLoader();
     const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    draco.setDecoderPath('assets/draco/');
     sharedLoader.setDRACOLoader(draco);
   }
   return sharedLoader;
 }
 
+/* Subtle floating lazy-load toast for on-demand 3D character models (never loads all 13+ models on startup!) */
+let activeLoads = 0;
+let batchTotal = 0;
+let batchDone = 0;
+let toastHideTimer = null;
+
+function syncLoadToast() {
+  if (typeof document === 'undefined') return;
+  const el = document.getElementById('glbLoadToast');
+  if (!el) return;
+  if (activeLoads > 0) {
+    if (toastHideTimer) {
+      clearTimeout(toastHideTimer);
+      toastHideTimer = null;
+    }
+    const pct = batchTotal > 0 ? Math.min(100, Math.round((batchDone / batchTotal) * 100)) : 0;
+    el.textContent = `✦ 正在载入当前章节 3D 角色 (${batchDone}/${batchTotal} · ${pct}%)`;
+    el.classList.add('show');
+  } else if (batchTotal > 0) {
+    el.textContent = `✦ 3D 角色已就绪`;
+    toastHideTimer = setTimeout(() => {
+      el.classList.remove('show');
+      batchTotal = 0;
+      batchDone = 0;
+    }, 650);
+  }
+}
+
+const inFlightGlbs = new Map();
+
+async function loadSingleUnitGlb(id) {
+  if (glbProbeCache.has(id)) return glbProbeCache.get(id);
+  if (!availableUnitModels.has(id)) {
+    glbProbeCache.set(id, null);
+    return null;
+  }
+  if (inFlightGlbs.has(id)) return inFlightGlbs.get(id);
+
+  activeLoads++;
+  batchTotal++;
+  syncLoadToast();
+
+  const url = `assets/models/units/${id}.glb`;
+  const p = getGltfLoader()
+    .loadAsync(url)
+    .then((gltf) => {
+      glbProbeCache.set(id, gltf);
+      return gltf;
+    })
+    .catch(() => {
+      glbProbeCache.set(id, null);
+      return null;
+    })
+    .finally(() => {
+      inFlightGlbs.delete(id);
+      activeLoads = Math.max(0, activeLoads - 1);
+      batchDone++;
+      syncLoadToast();
+    });
+  inFlightGlbs.set(id, p);
+  return p;
+}
+
 async function probeAndLoadUnitGlb(candidateIds) {
   for (const id of candidateIds) {
     if (!id) continue;
-    if (glbProbeCache.has(id)) {
-      const cached = glbProbeCache.get(id);
-      if (cached) return cached;
-      continue;
-    }
-    if (!availableUnitModels.has(id)) {
-      glbProbeCache.set(id, null);
-      continue;
-    }
-    const url = `assets/models/units/${id}.glb`;
-    try {
-      const gltf = await getGltfLoader().loadAsync(url);
-      glbProbeCache.set(id, gltf);
-      return gltf;
-    } catch {
-      glbProbeCache.set(id, null);
-    }
+    const gltf = await loadSingleUnitGlb(id);
+    if (gltf) return gltf;
   }
   return null;
+}
+
+/* Lazy per-chapter / per-scene preloader: ONLY fetches unique available GLBs referenced in the active scene */
+export async function preloadUnitModels(unitsOrNames = [], onProgress = null) {
+  const uniqueIds = new Set();
+  for (const item of unitsOrNames) {
+    if (!item) continue;
+    const cid =
+      typeof item === 'string'
+        ? canonIdOf(item) || item
+        : item.unitId || canonIdOf(item.name) || artOf(item);
+    if (cid && availableUnitModels.has(cid) && !glbProbeCache.has(cid)) {
+      uniqueIds.add(cid);
+    }
+  }
+  const list = [...uniqueIds];
+  if (!list.length) {
+    if (onProgress) onProgress(1, 1);
+    return;
+  }
+  let done = 0;
+  await Promise.all(
+    list.map((id) =>
+      loadSingleUnitGlb(id).finally(() => {
+        done++;
+        if (onProgress) onProgress(done, list.length);
+      })
+    )
+  );
 }
 
 function makeMat(color, opts = {}) {
@@ -1322,8 +1399,9 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
   applyBoneDelta(bones, 'spine', br * 0.7, 0, 0);
   applyBoneDelta(bones, 'spine2', br * 0.5, Math.sin(phase * 0.5) * 0.025, 0);
   applyBoneDelta(bones, 'head', -br * 0.4, Math.sin(phase * 0.45) * 0.05, 0);
-  applyBoneDelta(bones, 'leftArm', 0.08, 0, -0.34);
-  applyBoneDelta(bones, 'leftForeArm', 0.18, 0, 0);
+  // Gentle relaxed left-arm angle keeps Serena's asymmetrical white shoulder cape completely clip-free in side-profile cutscenes
+  applyBoneDelta(bones, 'leftArm', 0.04, 0.06, -0.22);
+  applyBoneDelta(bones, 'leftForeArm', 0.14, 0, 0.04);
   if (isPolearm) {
     // Commanding upright spear/staff hold clear of torso & legs
     applyBoneDelta(bones, 'rightArm', -0.26 + br * 0.5, 0, 0.28);

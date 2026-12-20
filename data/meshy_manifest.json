@@ -34,28 +34,6 @@
       "output": "public/assets/models/units/grunwald.glb",
       "bytes": 5205024
     },
-    "serena_pure_anime": {
-      "unitId": "serena_pure_anime",
-      "status": "completed",
-      "imageTo3dTaskId": "01a29536-6b8d-73ab-bd7a-3d0bc34cfa47",
-      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29536-6b8d-73ab-bd7a-3d0bc34cfa47",
-      "updatedAt": "2026-12-20T20:49:59.328Z",
-      "riggingTaskId": "01a29537-ab09-72bd-bb87-b021d70ba3ef",
-      "riggingPollUrl": "/openapi/v2/tasks/01a29537-ab09-72bd-bb87-b021d70ba3ef",
-      "output": "public/assets/models/units/serena_pure_anime.glb",
-      "bytes": 4821576
-    },
-    "serena_pure_realistic": {
-      "unitId": "serena_pure_realistic",
-      "status": "completed",
-      "imageTo3dTaskId": "01a29537-c439-77e1-9bc5-fb467c0f3ae3",
-      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29537-c439-77e1-9bc5-fb467c0f3ae3",
-      "updatedAt": "2026-12-20T20:51:11.985Z",
-      "riggingTaskId": "01a29538-b1db-7669-a7ec-6c3d0b2e091b",
-      "riggingPollUrl": "/openapi/v2/tasks/01a29538-b1db-7669-a7ec-6c3d0b2e091b",
-      "output": "public/assets/models/units/serena_pure_realistic.glb",
-      "bytes": 12381636
-    },
     "isolde": {
       "unitId": "isolde",
       "status": "completed",
@@ -77,6 +55,106 @@
       "riggingPollUrl": "/openapi/v2/tasks/01a2955d-e6f2-726d-8399-e5dcb9d35de2",
       "output": "public/assets/models/units/julian.glb",
       "bytes": 4701108
+    },
+    "duran": {
+      "unitId": "duran",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-1869-7424-a424-60eac14b4852",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-1869-7424-a424-60eac14b4852",
+      "updatedAt": "2026-12-20T21:55:43.430Z",
+      "riggingTaskId": "01a29573-da52-77e4-a8d4-e0294b2ebab9",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29573-da52-77e4-a8d4-e0294b2ebab9",
+      "output": "public/assets/models/units/duran.glb",
+      "bytes": 4894920
+    },
+    "gareth": {
+      "unitId": "gareth",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-1a96-747a-a819-a5354403056f",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-1a96-747a-a819-a5354403056f",
+      "updatedAt": "2026-12-20T21:55:38.734Z",
+      "riggingTaskId": "01a29573-c749-7412-8841-f59b0b39ee51",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29573-c749-7412-8841-f59b0b39ee51",
+      "output": "public/assets/models/units/gareth.glb",
+      "bytes": 5228504
+    },
+    "leon": {
+      "unitId": "leon",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-1c8b-761b-8a1c-fdeb9632f66b",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-1c8b-761b-8a1c-fdeb9632f66b",
+      "updatedAt": "2026-12-20T21:55:45.588Z",
+      "riggingTaskId": "01a29573-e0e6-76d6-bb30-4fdbebe88aa0",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29573-e0e6-76d6-bb30-4fdbebe88aa0",
+      "output": "public/assets/models/units/leon.glb",
+      "bytes": 4709024
+    },
+    "cecilia": {
+      "unitId": "cecilia",
+      "status": "completed",
+      "error": "fetch failed",
+      "updatedAt": "2026-12-20T21:56:13.497Z",
+      "imageTo3dTaskId": "01a29573-9f54-7683-9c16-e252ed885fc9",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-9f54-7683-9c16-e252ed885fc9",
+      "riggingTaskId": "01a29574-4f7f-75c8-8aee-e5450fff35c8",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29574-4f7f-75c8-8aee-e5450fff35c8",
+      "output": "public/assets/models/units/cecilia.glb",
+      "bytes": 4606956
+    },
+    "fiona": {
+      "unitId": "fiona",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-1f93-74f3-a937-d8f92b1fa7bf",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-1f93-74f3-a937-d8f92b1fa7bf",
+      "updatedAt": "2026-12-20T21:55:46.039Z",
+      "riggingTaskId": "01a29573-e42d-74ff-8711-f0216606ff87",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29573-e42d-74ff-8711-f0216606ff87",
+      "output": "public/assets/models/units/fiona.glb",
+      "bytes": 5348460
+    },
+    "raven": {
+      "unitId": "raven",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-d939-766e-9e9d-7fd6edf757df",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-d939-766e-9e9d-7fd6edf757df",
+      "updatedAt": "2026-12-20T21:56:27.990Z",
+      "riggingTaskId": "01a29574-87f8-7600-9391-7fbb66530577",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29574-87f8-7600-9391-7fbb66530577",
+      "output": "public/assets/models/units/raven.glb",
+      "bytes": 4549712
+    },
+    "zahad": {
+      "unitId": "zahad",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-db4b-704d-80ed-28cbb3ead4eb",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-db4b-704d-80ed-28cbb3ead4eb",
+      "updatedAt": "2026-12-20T21:56:33.478Z",
+      "riggingTaskId": "01a29574-9d49-7328-9aae-d72d23511fb2",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29574-9d49-7328-9aae-d72d23511fb2",
+      "output": "public/assets/models/units/zahad.glb",
+      "bytes": 5321788
+    },
+    "baldwin": {
+      "unitId": "baldwin",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-dde7-7569-89e6-ee3e92006c80",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-dde7-7569-89e6-ee3e92006c80",
+      "updatedAt": "2026-12-20T21:56:34.502Z",
+      "riggingTaskId": "01a29574-a10c-75d4-8144-8d216c63ccca",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29574-a10c-75d4-8144-8d216c63ccca",
+      "output": "public/assets/models/units/baldwin.glb",
+      "bytes": 5140480
+    },
+    "freya": {
+      "unitId": "freya",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29573-dfa0-7760-a838-bcd384315861",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29573-dfa0-7760-a838-bcd384315861",
+      "updatedAt": "2026-12-20T21:56:40.198Z",
+      "riggingTaskId": "01a29574-b7c1-7043-8388-cad13429f6c8",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29574-b7c1-7043-8388-cad13429f6c8",
+      "output": "public/assets/models/units/freya.glb",
+      "bytes": 4923996
     }
   }
 }

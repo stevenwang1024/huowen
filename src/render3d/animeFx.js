@@ -34,7 +34,7 @@ function getLoader() {
   if (!sharedLoader) {
     sharedLoader = new GLTFLoader();
     const draco = new DRACOLoader();
-    draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    draco.setDecoderPath('assets/draco/');
     sharedLoader.setDRACOLoader(draco);
   }
   return sharedLoader;
@@ -343,6 +343,82 @@ export function createWavingBannerMesh(width = 0.72, height = 1.6, primaryHex = 
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
+  return {
+    mesh,
+    update(t) {
+      mat.uniforms.uTime.value = t;
+    },
+  };
+}
+
+/* Custom GLSL Flowing Shimmering Cel-Shaded Twilight River Shader (for Cutscene Bridge Arch!) */
+export function createTwilightRiverShader(width = 96, depth = 62) {
+  const geo = new THREE.PlaneGeometry(width, depth, 48, 48);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uDeep: { value: new THREE.Color('#345282') },
+      uMid: { value: new THREE.Color('#5a7ba8') },
+      uSunset: { value: new THREE.Color('#f8a878') },
+      uGold: { value: new THREE.Color('#ffe2a4') },
+      uMist: { value: new THREE.Color('#d8a69e') },
+    },
+    vertexShader: `
+      uniform float uTime;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        vec3 p = position;
+        p.y += sin(p.x * 0.55 + uTime * 1.8) * 0.025 + cos(p.z * 0.65 - uTime * 1.4) * 0.025;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        vWorldPos = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uDeep;
+      uniform vec3 uMid;
+      uniform vec3 uSunset;
+      uniform vec3 uGold;
+      uniform vec3 uMist;
+      varying vec3 vWorldPos;
+      varying vec2 vUv;
+
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float distZ = clamp((-p.y - 3.0) / 48.0, 0.0, 1.0);
+
+        // Flowing downstream cel-shaded ripples (horizontal drift + perspective depth)
+        float flowX = p.x * 0.65 - uTime * 0.95;
+        float w1 = sin(flowX * 2.2 + sin(p.y * 1.4 + uTime * 0.7) * 1.2);
+        float w2 = cos(p.x * 1.3 - uTime * 1.35 + p.y * 2.1);
+        float ripple = (w1 + w2) * 0.5;
+
+        // Base twilight water transitioning to warm sunset horizon reflection
+        vec3 base = mix(uDeep, uMid, smoothstep(0.0, 0.55, distZ));
+        base = mix(base, uSunset, smoothstep(0.32, 0.92, distZ) * 0.68);
+
+        // Stylized 2-band cel wave streaks
+        float streak = smoothstep(0.54, 0.64, ripple);
+        vec3 streakCol = mix(uMid * 1.28, uSunset * 1.12, smoothstep(0.15, 0.7, distZ));
+        base = mix(base, streakCol, streak * 0.55);
+
+        // Shimmering golden sunset reflection path centered right beneath the bridge arch!
+        float sunBand = exp(-pow(p.x * 0.24, 2.0)) * smoothstep(0.02, 0.65, distZ);
+        float sparkle = smoothstep(0.38, 0.56, sin(p.y * 3.8 + uTime * 2.6 + sin(p.x * 3.1 - uTime * 1.8) * 1.6));
+        base = mix(base, uGold, sunBand * (0.28 + sparkle * 0.58));
+
+        // Soft atmospheric twilight mist blending river cleanly into distant mountain haze
+        base = mix(base, uMist, smoothstep(0.65, 1.0, distZ) * 0.72);
+
+        gl_FragColor = vec4(base, 1.0);
+      }
+    `,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
   return {
     mesh,
     update(t) {

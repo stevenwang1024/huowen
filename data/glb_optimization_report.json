@@ -1,0 +1,193 @@
+{
+  "generatedAt": "2026-12-20T22:00:18.398Z",
+  "settings": {
+    "quality": 94,
+    "maxTex": 2048,
+    "propMaxTex": 1536
+  },
+  "totalBefore": 84818580,
+  "totalAfter": 20804244,
+  "totalSavedPct": 75.5,
+  "files": [
+    {
+      "file": "public/assets/models/units/baldwin.glb",
+      "category": "unit",
+      "beforeBytes": 5140480,
+      "afterBytes": 1450172,
+      "savedPct": 71.8,
+      "verts": 23975,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/cecilia.glb",
+      "category": "unit",
+      "beforeBytes": 4606956,
+      "afterBytes": 1198500,
+      "savedPct": 74,
+      "verts": 22177,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/duran.glb",
+      "category": "unit",
+      "beforeBytes": 4894920,
+      "afterBytes": 1304812,
+      "savedPct": 73.3,
+      "verts": 22443,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/fiona.glb",
+      "category": "unit",
+      "beforeBytes": 5348460,
+      "afterBytes": 1543524,
+      "savedPct": 71.1,
+      "verts": 24065,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/freya.glb",
+      "category": "unit",
+      "beforeBytes": 4923996,
+      "afterBytes": 1361896,
+      "savedPct": 72.3,
+      "verts": 22504,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/gareth.glb",
+      "category": "unit",
+      "beforeBytes": 5228504,
+      "afterBytes": 1600600,
+      "savedPct": 69.4,
+      "verts": 23154,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/grunwald.glb",
+      "category": "unit",
+      "beforeBytes": 5205024,
+      "afterBytes": 1507280,
+      "savedPct": 71,
+      "verts": 23516,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/isolde.glb",
+      "category": "unit",
+      "beforeBytes": 4644216,
+      "afterBytes": 1151712,
+      "savedPct": 75.2,
+      "verts": 22994,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/julian.glb",
+      "category": "unit",
+      "beforeBytes": 4701108,
+      "afterBytes": 1211440,
+      "savedPct": 74.2,
+      "verts": 22356,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/leon.glb",
+      "category": "unit",
+      "beforeBytes": 4709024,
+      "afterBytes": 1270532,
+      "savedPct": 73,
+      "verts": 21954,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/raven.glb",
+      "category": "unit",
+      "beforeBytes": 4549712,
+      "afterBytes": 1179792,
+      "savedPct": 74.1,
+      "verts": 22071,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/serena.glb",
+      "category": "unit",
+      "beforeBytes": 4821576,
+      "afterBytes": 1235484,
+      "savedPct": 74.4,
+      "verts": 23213,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/units/zahad.glb",
+      "category": "unit",
+      "beforeBytes": 5321788,
+      "afterBytes": 1607196,
+      "savedPct": 69.8,
+      "verts": 23506,
+      "skins": 1,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/props/prop_brazier.glb",
+      "category": "prop",
+      "beforeBytes": 4004048,
+      "afterBytes": 616260,
+      "savedPct": 84.6,
+      "verts": 11345,
+      "skins": 0,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/props/prop_castle_keep.glb",
+      "category": "prop",
+      "beforeBytes": 4589580,
+      "afterBytes": 760060,
+      "savedPct": 83.4,
+      "verts": 14430,
+      "skins": 0,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/props/prop_pine_tree.glb",
+      "category": "prop",
+      "beforeBytes": 3867472,
+      "afterBytes": 476452,
+      "savedPct": 87.7,
+      "verts": 18063,
+      "skins": 0,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/props/prop_stone_bridge.glb",
+      "category": "prop",
+      "beforeBytes": 4241996,
+      "afterBytes": 698468,
+      "savedPct": 83.5,
+      "verts": 12160,
+      "skins": 0,
+      "skipped": false
+    },
+    {
+      "file": "public/assets/models/props/prop_watchtower.glb",
+      "category": "prop",
+      "beforeBytes": 4019720,
+      "afterBytes": 630064,
+      "savedPct": 84.3,
+      "verts": 13385,
+      "skins": 0,
+      "skipped": false
+    }
+  ]
+}

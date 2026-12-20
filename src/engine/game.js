@@ -53,6 +53,7 @@ import { MUS } from '../audio/bgm.js';
 import { FX, fx, burst, motes, shake, flashScr } from '../render3d/fx2d.js';
 import { paintTerrain2D } from '../render3d/renderer2d.js';
 import { G3, reset3D, init3D } from '../render3d/renderer3d.js';
+import { preloadUnitModels } from '../render3d/character3d.js';
 import { IMG, sprite, portrait, clearArt, clearAllArtCache, scache } from '../ui/assets.js';
 import {
   log,
@@ -1441,6 +1442,10 @@ export async function initChapter(i = ctxState.CHI) {
 
 async function startChapterFlow() {
   paintTerrain2D();
+  // Lazy per-chapter 3D model preload (fetches ONLY heroes & bosses in this chapter, non-blocking)
+  if (ctxState.use3D && ctxState.S && ctxState.S.units) {
+    preloadUnitModels(ctxState.S.units);
+  }
   if (ctxState.use3D) init3D();
   clearAllArtCache();
   const CH = ctxState.CH;
