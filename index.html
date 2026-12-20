@@ -208,6 +208,7 @@ canvas#map{display:block;width:100%;height:auto;cursor:pointer;touch-action:mani
     <button id="bRot" title="旋转镜头 90° (C)">旋转镜头</button>
     <button id="bSpd" title="战斗动画速度">动画：标准</button>
     <button id="bSnd" title="音效开关">音效：开</button>
+    <button id="bBgm" title="背景音乐开关">BGM：开</button>
     <button id="bMenu" title="返回标题，重新选择章节与难度">章节</button>
   </div>
 </header>
@@ -1027,6 +1028,86 @@ async function say(lines){
   dlgResolve=null;d.style.display='none';
 }
 $('dlg').addEventListener('click',()=>dlgResolve&&dlgResolve());
+/* ---------- BGM: procedural score (Web Audio) ---------- */
+// To use your own music instead, map a track name to a file, e.g. BGM_FILE.title='assets/bgm/title.mp3'
+const BGM_FILE={};
+const TRACKS={
+ title:{bpm:92,ch:'D A Bm G D A G A',lead:'brass',pad:1,arp:{i:'harp',p:[0,2,1,2,3,2,1,2],o:4},bass:'r...f.r.',dr:{t:'x.......',k:'....x...'},
+  mel:'D5 - - A4 D5 E5 F#5 - | E5 - - C#5 A4 - - . | F#5 - E5 D5 C#5 - D5 E5 | B4 - - - G4 . A4 B4 | A4 - D5 - F#5 - A5 - | G5 F#5 E5 - C#5 - A4 - | B4 - D5 - G5 - F#5 E5 | E5 - - - - - . .'},
+ dawn:{bpm:70,ch:'D A Bm G D A G A',lead:'flute',pad:1,arp:{i:'harp',p:[0,1,2,3,4,3,2,1],o:3},bass:'r.......',
+  mel:'D5 - - A4 D5 E5 F#5 - | E5 - - C#5 A4 - - . | F#5 - E5 D5 C#5 - D5 E5 | B4 - - - G4 . A4 B4 | A4 - D5 - F#5 - A5 - | G5 F#5 E5 - C#5 - A4 - | B4 - D5 - G5 - F#5 E5 | E5 - - - - - . .'},
+ calm:{bpm:76,ch:'F C Dm Bb F C Bb C',lead:'flute',pad:.7,arp:{i:'harp',p:[0,1,2,3,2,1,2,1],o:3},bass:'r...f...',
+  mel:'A4 - C5 - F5 - E5 D5 | E5 - - - G4 - - . | D5 - C5 D5 F5 - E5 D5 | D5 - - - Bb4 - C5 - | A4 - C5 - F5 - G5 A5 | G5 - E5 - C5 - D5 E5 | F5 - D5 - Bb4 - D5 C5 | C5 - - - - - . .'},
+ sad:{bpm:64,ch:'Am F C G Am F G E',lead:'piano',pad:1,arp:{i:'harp',p:[0,null,2,null,3,null,2,null],o:3},bass:'r.......',
+  mel:'E5 - - - A4 - B4 C5 | C5 - - - A4 - - . | G4 - C5 - E5 - D5 C5 | D5 - - - B4 - - . | E5 - - - A5 - G5 E5 | F5 - E5 - C5 - A4 - | B4 - D5 - G5 - F5 D5 | E5 - - - G#4 - - .'},
+ tense:{bpm:88,ch:'Dm Dm Bb A Dm Dm Gm A',lead:'horn',pad:.8,arp:{i:'stac',p:[0,1,2,1,0,1,2,1],o:3},bass:'r.r.r.r.',dr:{t:'x...x...'},
+  mel:'D4 - - - . . F4 E4 | D4 - - - A3 - - . | F4 - - - D4 - Bb3 - | A3 - - - C#4 - E4 - | D4 - - - F4 - A4 - | G4 - F4 - E4 - D4 - | Bb4 - A4 - G4 - D4 - | E4 - - - C#4 - - .'},
+ prep:{bpm:100,ch:'G D Em C G D C D',lead:'flute',pad:.6,arp:{i:'harp',p:[0,1,2,3,2,1,2,1],o:3},bass:'r...f...',dr:{h:'x.x.x.x.',k:'x.......'},
+  mel:'B4 - D5 - G5 - F#5 E5 | F#5 - - - D5 - - . | E5 - G5 - B5 - A5 G5 | G5 - - - E5 - - . | D5 - G5 - B5 - A5 G5 | A5 - F#5 - D5 - E5 F#5 | G5 - E5 - C5 - E5 D5 | D5 - - - - - . .'},
+ player:{bpm:126,ch:'Em C G D Em C D B',lead:'brass',pad:.8,arp:{i:'stac',p:[0,2,1,2,0,2,1,2],o:3},bass:'r.r.r.fo',dr:{k:'x...x.x.',s:'..x...x.',h:'xxxxxxxx'},
+  mel:'E5 - B4 - E5 F#5 G5 - | G5 - E5 - C5 - E5 - | D5 - B4 - G4 - B4 D5 | F#5 - - - A5 - F#5 - | G5 - F#5 E5 - B4 E5 - | E5 - G5 - C6 - B5 A5 | A5 - F#5 - D5 - E5 F#5 | F#5 - - - D#5 - - .'},
+ enemy:{bpm:120,ch:'Cm Ab Bb G Cm Ab Fm G',lead:'horn',pad:.8,arp:{i:'stac',p:[0,1,2,1,0,1,2,1],o:3},bass:'r..r..r.',dr:{k:'x..x..x.',s:'....x...',h:'x.x.x.x.',t:'x.......'},
+  mel:'C5 - - Eb5 D5 - C5 - | Ab4 - - - C5 - Eb5 - | D5 - - - Bb4 - F4 - | G4 - - - B4 - D5 - | Eb5 - D5 C5 G5 - - - | Ab5 - G5 F5 Eb5 - C5 - | F5 - Eb5 - D5 - C5 - | B4 - - - D5 - - .'},
+ boss:{bpm:144,ch:'Dm Bb C A Dm Bb Gm A',lead:'brass',pad:1,arp:{i:'stac',p:[0,1,2,3,0,1,2,3],o:3},bass:'rrfrrrfr',dr:{k:'x..x..x.',s:'..x...x.',h:'xxxxxxxx',t:'x.......'},
+  mel:'D5 - - - A5 - - - | Bb5 - A5 - G5 - F5 - | E5 - - - G5 - - - | A5 - - - C#5 - E5 - | F5 - E5 D5 A4 - D5 - | F5 - G5 - Bb5 - A5 G5 | Bb5 - A5 - G5 - D5 - | C#5 - E5 - A5 - - .'},
+ win:{bpm:132,once:1,ch:'D D',lead:'brass',pad:1,bass:'r.......',dr:{t:'x.x.x...x.......'},mel:'D5 F#5 A5 - D6 - - - | - - - - - - . .'},
+ lose:{bpm:66,once:1,ch:'Am E',lead:'piano',pad:1,bass:'r.......',mel:'A4 - G4 - F4 - E4 - | E4 - - - - - . .'}};
+const BGDEF={night:'sad',village:'calm',camp:'calm',ford:'tense',snow:'tense',desert:'calm',castle:'tense',dawn:'dawn'};
+const MUS=(()=>{
+  let ctx=null,master,rev,noise,cur=null,want=null,file=null,on=localStorage.getItem('hw_bgm')!=='0';
+  const NI={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+  const midi=n=>{const m=/^([A-G])(#|b)?(\d)$/.exec(n);return 12*(+m[3]+1)+NI[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0)};
+  const hz=m=>440*Math.pow(2,(m-69)/12);
+  const QI={'':[0,4,7],m:[0,3,7],7:[0,4,7,10],m7:[0,3,7,10],sus4:[0,5,7],dim:[0,3,6]};
+  const chord=(c,o)=>{const m=/^([A-G][#b]?)(.*)$/.exec(c),r=midi(m[1]+o);return QI[m[2]].map(i=>r+i)};
+  function prep(sp){if(sp._)return sp._;const ch=sp.ch.split(' '),mel=sp.mel.replace(/\|/g,' ').trim().split(/\s+/);return sp._={ch,mel,n:ch.length*8}}
+  function init(){if(ctx)return true;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();ctx=AC}catch(e){return false}
+    master=ctx.createGain();master.gain.value=.5;const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;master.connect(comp);comp.connect(ctx.destination);
+    rev=ctx.createConvolver();const L=ctx.sampleRate*2.6|0,b=ctx.createBuffer(2,L,ctx.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<L;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/L,2.6)}rev.buffer=b;const w=ctx.createGain();w.gain.value=.45;rev.connect(w);w.connect(master);
+    noise=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const nd=noise.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+    setInterval(tick,40);document.addEventListener('visibilitychange',()=>{if(!ctx)return;document.hidden?ctx.suspend():ctx.resume()});return true}
+  function out(tr,send){const g=ctx.createGain();g.connect(tr.dry);if(send){const s=ctx.createGain();s.gain.value=send;g.connect(s);s.connect(rev)}return g}
+  function osc(type,f,t,e,dest,det=0){const o=ctx.createOscillator();o.type=type;o.frequency.value=f;o.detune.value=det;o.connect(dest);o.start(t);o.stop(e);return o}
+  function env(g,t,a,pk,d,rel){g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+a);g.gain.setValueAtTime(pk,Math.max(t+a,t+d));g.gain.linearRampToValueAtTime(0,t+d+rel)}
+  function nz(tr,t,dur,v,ft,ff,send=.1){const s=ctx.createBufferSource();s.buffer=noise;const f=ctx.createBiquadFilter();f.type=ft;f.frequency.value=ff;const g=out(tr,send);s.connect(f);f.connect(g);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0008,t+dur);s.start(t);s.stop(t+dur+.02)}
+  function voice(tr,ins,m,t,d,v=1){const f=hz(m);let g;
+    switch(ins){
+    case'pad':{g=out(tr,.5);const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1300;lp.connect(g);env(g,t,.4,.018*v,d,.7);osc('sawtooth',f,t,t+d+.8,lp,-7);osc('sawtooth',f,t,t+d+.8,lp,7);break}
+    case'harp':{g=out(tr,.45);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.075*v,t+.006);g.gain.exponentialRampToValueAtTime(.001,t+1.3);osc('triangle',f,t,t+1.35,g);const h=ctx.createGain();h.gain.value=.25;h.connect(g);osc('sine',f*2,t,t+1.35,h);break}
+    case'piano':{g=out(tr,.4);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14*v,t+.005);g.gain.exponentialRampToValueAtTime(.045*v,t+.4);g.gain.exponentialRampToValueAtTime(.001,t+Math.max(.6,d)+1.2);const e=t+Math.max(.6,d)+1.25;osc('triangle',f,t,e,g);const h=ctx.createGain();h.gain.value=.35;h.connect(g);osc('sine',f*2,t,e,h);break}
+    case'flute':{g=out(tr,.4);env(g,t,.06,.075*v,d*.92,.18);const o=osc('sine',f,t,t+d+.25,g),o2=ctx.createGain();o2.gain.value=.18;o2.connect(g);osc('triangle',f,t,t+d+.25,o2);
+      if(d>.3){const l=ctx.createOscillator(),lg=ctx.createGain();l.frequency.value=5.2;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(f*.007,t+.35);l.connect(lg);lg.connect(o.frequency);l.start(t);l.stop(t+d+.25)}break}
+    case'brass':case'horn':{g=out(tr,.3);const lp=ctx.createBiquadFilter();lp.type='lowpass';const hi=ins==='brass'?2600:1300,lo=ins==='brass'?1500:800;lp.frequency.setValueAtTime(500,t);lp.frequency.linearRampToValueAtTime(hi,t+.06);lp.frequency.linearRampToValueAtTime(lo,t+.3);lp.connect(g);
+      env(g,t,.035,(ins==='brass'?.05:.065)*v,d*.9,.12);osc('sawtooth',f,t,t+d+.2,lp,-5);osc('sawtooth',f,t,t+d+.2,lp,5);break}
+    case'stac':{g=out(tr,.25);const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1700;lp.connect(g);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.04*v,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+.22);osc('sawtooth',f,t,t+.25,lp);break}
+    case'bass':{g=out(tr,.05);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16*v,t+.01);g.gain.exponentialRampToValueAtTime(.05*v,t+d);g.gain.linearRampToValueAtTime(0,t+d+.06);osc('triangle',f,t,t+d+.1,g);const s=ctx.createGain();s.gain.value=.6;s.connect(g);osc('sine',f/2,t,t+d+.1,s);break}
+    }}
+  function drum(tr,k,t){
+    if(k==='k'){const g=out(tr,.05),o=ctx.createOscillator();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);o.connect(g);g.gain.setValueAtTime(.42,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.start(t);o.stop(t+.32)}
+    else if(k==='s'){nz(tr,t,.15,.13,'highpass',1300,.15);const g=out(tr,.1);g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.08);osc('triangle',190,t,t+.1,g)}
+    else if(k==='h')nz(tr,t,.04,.035,'highpass',7500,0);
+    else if(k==='t'){const g=out(tr,.3),o=ctx.createOscillator();o.frequency.setValueAtTime(100,t);o.frequency.exponentialRampToValueAtTime(80,t+.4);o.connect(g);g.gain.setValueAtTime(.32,t);g.gain.exponentialRampToValueAtTime(.001,t+1.1);o.start(t);o.stop(t+1.2);nz(tr,t,.18,.06,'lowpass',500,.2)}}
+  function step(tr){const sp=tr.sp,P=prep(sp),s=tr.step%P.n,bar=s/8|0,i=s%8,t=tr.t,sd=60/sp.bpm/2,c=P.ch[bar];
+    if(sp.pad&&i===0)chord(c,4).forEach(m=>voice(tr,'pad',m,t,sd*8*.98,sp.pad));
+    if(sp.arp){const ix=sp.arp.p[i];if(ix!=null){const ct=chord(c,sp.arp.o),m=ct[ix%ct.length]+12*Math.floor(ix/ct.length);voice(tr,sp.arp.i,m,t,sd*1.5,.8)}}
+    if(sp.bass){const b=sp.bass[i],r=chord(c,2)[0];if(b&&b!=='.')voice(tr,'bass',b==='f'?r+7:b==='o'?r+12:r,t,sd*.9)}
+    const tk=P.mel[s];if(tk&&tk!=='-'&&tk!=='.'){let n=1;while(P.mel[s+n]==='-')n++;voice(tr,sp.lead,midi(tk),t,sd*n)}
+    if(sp.dr)for(const k in sp.dr){const p=sp.dr[k];if(p[s%p.length]==='x')drum(tr,k,t)}}
+  function tick(){if(!cur||!cur.sp)return;const sd=60/cur.sp.bpm/2;
+    while(cur&&cur.t<ctx.currentTime+.3){step(cur);cur.t+=sd;cur.step++;if(cur.sp.once&&cur.step>=prep(cur.sp).n){cur=null}}}
+  function fadeOut(tr,s=.35){if(!tr)return;const g=tr.dry;g.gain.cancelScheduledValues(ctx.currentTime);g.gain.setTargetAtTime(0,ctx.currentTime,s);setTimeout(()=>g.disconnect(),4000)}
+  function stopFile(){if(file){const a=file;let v=a.volume;const iv=setInterval(()=>{v-=.08;if(v<=0){a.pause();clearInterval(iv)}else a.volume=v},50);file=null}}
+  function play(name){want=name;if(!on||!name)return;if(!init())return;if(ctx.state==='suspended')ctx.resume();
+    if(cur&&cur.name===name&&!cur.sp.once)return;if(file&&file._n===name)return;
+    fadeOut(cur);cur=null;stopFile();
+    if(BGM_FILE[name]){const a=new Audio(BGM_FILE[name]);a.loop=!TRACKS[name]||!TRACKS[name].once;a.volume=.6;a._n=name;a.play().catch(()=>{});file=a;return}
+    const sp=TRACKS[name];if(!sp)return;const dry=ctx.createGain();dry.connect(master);dry.gain.setValueAtTime(0,ctx.currentTime);dry.gain.linearRampToValueAtTime(1,ctx.currentTime+.5);
+    cur={name,sp,step:0,t:ctx.currentTime+.08,dry}}
+  function stop(){want=null;if(ctx)fadeOut(cur);cur=null;stopFile()}
+  function toggle(){on=!on;localStorage.setItem('hw_bgm',on?'1':'0');if(on){const w=want;want=null;play(w)}else{const w=want;stop();want=w}return on}
+  return{play,stop,toggle,get on(){return on},get name(){return cur&&cur.name}};
+})();
+const phaseBgm=ph=>(CH.id==='ch4'||S.bossBgm)?'boss':ph==='player'?'player':'enemy';
 /* ---------- story (visual-novel scenes between chapters) ---------- */
 const NPC={雷蒙德:'raymond',莫尔甘:'morgan',维斯塔尔:'vestal',格雷戈:'bandit',席格:'sieg',赫德:'hed',赛菲娅:'sephia'};
 const STORY={
@@ -1050,7 +1131,7 @@ ch0:{pre:[
  ['卡修','喂喂，大半夜的又在聊这么沉重的话题？明天还要赶路呢。'],
  ['奥斯卡','照现在的速度，再往北走二十天就能到王都外围。不过……以我们现在的兵力，进去就是送死。'],
  ['莉瑟','所以我们才要一路北上，把愿意站出来的人聚集起来，对吧？'],
- {bg:'village'},
+ {bg:'village'},{bgm:'tense'},
  ['维克','队长！不好了——白桦村出事了！'],
  ['艾琳','维克？你不是回家看妹妹了吗？'],
  ['维克','一伙山贼闯进村子见人就抓，说什么要交「灰烬税」……小麦也被他们……'],
@@ -1061,6 +1142,7 @@ post:[{bg:'village'},
  ['村长','骑士大人们……谢谢你们。可是天亮前，已经有一批人被押上马车带走了……'],
  ['维克','小麦呢？小麦在不在里面！'],
  ['村长','……对不起。'],
+ {bgm:'tense'},
  ['格雷戈','嘿……别那样瞪着我。我只是拿钱办事。'],
  ['艾琳','人被带去哪里了？'],
  ['格雷戈','灰烬渡口。那边的灰烬伯爵按人头付钱，一个人十枚金币。'],
@@ -1070,6 +1152,7 @@ post:[{bg:'village'},
  ['奥斯卡','魔导院的古书上写过：只要在「黑日」——也就是日蚀那天，把足够多的生命献给黑焰，火焰就能吞没整个王国。'],
  ['赛拉','下一次日蚀……是在四十天后。'],
  ['卡修','也就是说，四十天之内不阻止那个魔女，所有人都得变成灰？'],
+ {bgm:'calm'},
  ['艾琳','维克，小麦一定还活着。囚车走得慢，我们抄近路，在渡口追上它。'],
  ['维克','……嗯。这次换我来保护她。'],
  ['','下一站：灰烬渡口。被带走的村民就关在那里，等着被送往王都。']]},
@@ -1086,9 +1169,10 @@ ch1:{pre:[
  ['维斯塔尔','是雷蒙德的女儿吧。眼神跟他一模一样，天真得让人火大。'],
  ['艾琳','放了那些村民。他们和这场战争毫无关系。'],
  ['维斯塔尔','这个国家里，没有人和这场战争毫无关系。……想要人，就过河来拿吧。']],
-post:[{bg:'ford'},
+post:[{bg:'ford'},{bgm:'calm'},
  ['维克','小麦！太好了……太好了……'],
  ['莉瑟','只是受了些惊吓，休息几天就会好的。'],
+ {bgm:'sad'},
  ['维斯塔尔','咳……雷蒙德……你的女儿……比你强……'],
  ['艾琳','告诉我，你为什么要背叛父亲？'],
  ['维斯塔尔','十二年前……北方的霜叶镇爆发了瘟疫。老国王下令封锁全镇……然后放火烧了它。'],
@@ -1101,12 +1185,13 @@ post:[{bg:'ford'},
  ['','灰烬伯爵维斯塔尔，在渡口的灰烬中闭上了眼睛。'],
  ['艾琳','……杰拉德，把他葬在河边吧。用骑士的礼节。'],
  ['杰拉德','……是。'],
+ {bgm:'calm'},
  ['赛拉','队长……雪岭是我的故乡。我姐姐赛菲娅是那里的天马骑士团团长。'],
  ['赛拉','雪岭一直保持中立，从不参与王国的战争。可是如果席格去了……'],
  ['艾琳','那我们就去雪岭。守住关隘，也请天马骑士团和我们并肩作战。'],
  ['','下一站：北方的雪岭关隘。']]},
 ch2:{pre:[
- {card:['第二章','雪岭关隘']},{bg:'snow'},
+ {card:['第二章','雪岭关隘']},{bg:'snow'},{bgm:'calm'},
  ['赛菲娅','……赛拉。三年不见，你终于肯回来了。'],
  ['赛拉','姐姐！我不是回来认错的，我是来请你出兵的。'],
  ['赛菲娅','雪岭的规矩你很清楚。天马骑士团不参与王国的战争。'],
@@ -1118,11 +1203,12 @@ ch2:{pre:[
  ['艾琳','白隼骑士团是为了守护人们而存在的。是不是我们的国土，没有区别。'],
  ['艾琳','我们守住关隘，等您的天马骑士团。'],
  ['赛菲娅','……真像啊，和你父亲一样固执。好，撑过八轮攻势，我一定赶到。'],
+ {bgm:'tense'},
  ['席格','哦？关隘上站着的不是天马骑士，是一群小骑士。'],
  ['席格','我只是个拿钱打仗的佣兵。你们让开，我就当没看见。'],
  ['卡修','少废话！想过去，先问问我的斧头！'],
  ['席格','……唉，又是这种麻烦的家伙。']],
-post:[{bg:'snow'},
+post:[{bg:'snow'},{bgm:'title'},
  ['赛菲娅','天马骑士团，全军突击！把敌人赶下山去！'],
  ['席格','啧……天马骑士来了。这点佣金可不值得拼命，撤了。'],
  ['席格','白隼的队长，下次见面，希望你别这么难缠。'],
@@ -1130,6 +1216,7 @@ post:[{bg:'snow'},
  ['赛拉','姐姐，现在你相信了吗？她值得追随，不是因为她是谁的女儿，而是因为她就是这样的人。'],
  ['赛菲娅','是啊。赛拉，你看人的眼光比我好。'],
  ['赛菲娅','艾琳团长，从今天起，天马骑士团与白隼并肩作战。'],
+ {bgm:'calm'},
  ['艾琳','谢谢您。……可是王都正门有灰烬军的主力把守，正面进攻会死很多人。'],
  ['奥斯卡','也许……还有别的路。'],
  ['奥斯卡','王都建城的时候，初代白隼王在南方沙海里修了一座神殿。古书上说，神殿下面有一条通往王城的密道。'],
@@ -1144,10 +1231,12 @@ ch3:{pre:[
  ['艾琳','这就是……白隼骑士团诞生的地方。'],
  ['莉瑟','好安静……好像连风都在为这里守灵。'],
  ['赛拉','恐怕安静不了多久。天上有飞龙在盘旋——遗迹已经被人占了。'],
+ {bgm:'tense'},
  ['赫德','嘿嘿，有客人来了。这片沙海，是我沙鹰赫德的猎场。'],
  ['赫德','那个魔女答应过我，只要守住这片废墟，绿洲就全归我的部族。'],
  ['奥斯卡','她连这条密道都知道……'],
  ['艾琳','奥斯卡？'],
+ {bgm:'sad'},
  ['奥斯卡','……队长，有件事我一直没说。我曾经是莫尔甘的弟子。'],
  ['奥斯卡','三年前我发现她在研究黑焰，害怕得逃走了。如果那时候我能阻止她……'],
  ['艾琳','那就现在阻止她吧。和我们一起。'],
@@ -1169,6 +1258,7 @@ post:[{bg:'desert'},
  ['莉瑟','我想让那些在灰烬之夜死去的人能够安息。'],
  ['杰拉德','我答应过团长，要看着队长走到最后。'],
  ['艾琳','……我想要的，是一个再也不会有人被当成柴火烧掉的国家。'],
+ {bgm:'title'},
  ['艾琳','明天就是黑日。大家——一定要活着回来。'],
  ['','下一站：灰烬王城。黑日将在明天正午降临。']]},
 ch4:{pre:[
@@ -1186,7 +1276,7 @@ ch4:{pre:[
  ['莫尔甘','说得好。可是已经太迟了。黑日到达正午的那一刻，黑焰就会吞没一切——连我也一样。'],
  ['艾琳','那就在正午之前，把它熄灭。'],
  ['艾琳','莉瑟，圣火交给你了。白隼骑士团——最后一战！']],
-post:[{bg:'castle'},
+post:[{bg:'castle'},{bgm:'sad'},
  ['莉瑟','圣火啊……请寄宿于这把剑上！'],
  ['','白隼剑燃起纯白的火焰。艾琳一剑斩下，黑焰发出悲鸣，像灰一样散落。'],
  ['莫尔甘','……啊。火……熄灭了。'],
@@ -1219,7 +1309,8 @@ async function story(lines){
   const v=$('vn');vnOn=true;vnSkip=false;v.style.display='block';v.style.opacity=0;void v.offsetWidth;v.style.opacity=1;$('vnBg').style.backgroundImage='none';vnClear();
   let prev=null;
   for(const ln of lines){if(vnSkip)break;
-    if(ln.bg){vnClear();prev=null;await vnBg(ln.bg);continue}
+    if(ln.bgm){MUS.play(ln.bgm);continue}
+    if(ln.bg){const nx=lines[lines.indexOf(ln)+1];if(!(nx&&nx.bgm))MUS.play(BGDEF[ln.bg]);vnClear();prev=null;await vnBg(ln.bg);continue}
     if(ln.card){await vnCard(ln.card);continue}
     const[who,text]=ln,src=who&&vnSrc(who),box=$('vnBox');box.style.opacity=1;
     let slot=null;
@@ -1477,7 +1568,7 @@ async function strike(a,d,f,st){
   await wait(260);
 }
 async function fight(a,d,aw){
-  const bo=a.boss?a:d.boss?d:null;if(bo&&!S.bossTalk){S.bossTalk=true;await say(CH.bossTalk.map(t=>[bo,t]));S.mode='busy'}
+  const bo=a.boss?a:d.boss?d:null;if(bo&&!S.bossTalk){S.bossTalk=true;S.bossBgm=true;MUS.play('boss');await say(CH.bossTalk.map(t=>[bo,t]));S.mode='busy'}
   const dist=md(a.x,a.y,d.x,d.y),dw=atkW(d).find(w=>inR(w,dist))||null;
   const fa=calc(a,aw,d,dw,d.x,d.y),fd=dw?calc(d,dw,a,aw,a.x,a.y):null;
   const seq=[[a,d,fa]];if(fd)seq.push([d,a,fd]);if(fa.x2)seq.push([a,d,fa]);else if(fd&&fd.x2)seq.push([d,a,fd]);
@@ -1552,11 +1643,11 @@ async function aiAct(e){
 /* ---------- turn flow ---------- */
 async function turnHeal(team){for(const u of alive().filter(v=>v.team===team)){const t=terAt(u.x,u.y),rate=Math.max(t.heal||0,has(u,'regen')?.2:0);if(rate&&u.hp<u.mhp){const h=Math.min(u.mhp-u.hp,Math.ceil(u.mhp*rate));u.hp+=h;fx({k:'ring',x:u.x*TS+24,y:u.y*TS+40,r0:4,r1:24,c:'130,240,150',life:.5});motes(u.x*TS+24,u.y*TS+40,10,'#b8ffc0',.8);float(u,'+'+h,'#8ff09a');sfx.heal();await wait(380)}}}
 async function endTurn(){
-  if(S.phase!=='player'||S.over)return;clearSel();S.mode='busy';S.phase='enemy';syncHud();
+  if(S.phase!=='player'||S.over)return;clearSel();S.mode='busy';S.phase='enemy';syncHud();MUS.play(phaseBgm('enemy'));
   await banner('敌 军 回 合','e');await turnHeal('e');
   for(const e of S.units.filter(u=>u.team==='e')){await aiAct(e);if(S.over)return;await sleep(60)}
   await reinforce(S.turn+1);
-  S.turn++;S.phase='player';for(const u of S.units)u.done=false;syncHud();
+  S.turn++;S.phase='player';for(const u of S.units)u.done=false;syncHud();if(!(CH.win.t==='survive'&&S.turn>CH.win.n))MUS.play(phaseBgm('player'));
   if(CH.win.t==='survive'&&S.turn>CH.win.n){await banner('坚 守 成 功','g');S.over=true;await gameOver(true);return}
   await banner(`我 军 回 合 · ${S.turn}`,'p');await turnHeal('p');
   const lord=S.units.find(u=>u.lord);if(lord)S.cur={x:lord.x,y:lord.y};
@@ -1568,12 +1659,13 @@ async function reinforce(turn){
       fx({k:'ring',x:sp.x*TS+24,y:sp.y*TS+40,r0:4,r1:30,c:'230,80,60',life:.7});burst(sp.x*TS+24,sp.y*TS+40,0,14,'#c9b9a0',50,.6,60,3)});
     if(n){log(`敌方援军出现了！（${n} 名）`);beep(220,.25,'sawtooth',.05,80);await sleep(700)}}}
 async function gameOver(win){
-  S.mode='over';$('cb').style.display='none';
+  S.mode='over';$('cb').style.display='none';MUS.play(win?'win':'lose');
   if(win){await say(CH.outro.filter(l=>{const u=S.units.find(v=>v.name===l[0]);return u&&u.hp>0}));saveProg(CHI+1);if(CHI+1<CHS.length)saveParty(CHI+1);
     const alive7=S.units.filter(u=>u.team==='p'&&u.hp>0).length,got=200+(S.gain||0)+alive7*20,bk=Object.keys(SKILLS)[Math.floor(Math.random()*10)];
     CAMP.pts+=got;CAMP.books[bk]=(CAMP.books[bk]||0)+1;saveCamp();S.reward=`获得军功 ${got} · 技能书「${SKILLS[bk].n}」（${SKILLS[bk].d}，可在出击准备中学习）`}
   await banner(win?'胜 利':'败 北',win?'g':'e');
   if(win)await story(STORY[CH.id]&&STORY[CH.id].post);
+  if(win)MUS.play('calm');
   $('eh').textContent=win?'胜利':'败北';
   const n=S.units.filter(u=>u.team==='p'&&u.hp>0).length;
   const last=CHI===CHS.length-1;
@@ -1586,10 +1678,12 @@ async function start(){
   for(const k in scache)delete scache[k];for(const k in pcache)delete pcache[k];
   S.mode='busy';
   await story(STORY[CH.id]&&STORY[CH.id].pre);
+  MUS.play('prep');
   await banner(`${CH.n} · ${CH.t}`,'g');
   if(S_carry)log('队伍继承了上一章结束时的等级与能力');
   await say(CH.intro);
   await openCamp();
+  MUS.play(phaseBgm('player'));
   await banner('我 军 回 合 · 1','p');
   S.mode='idle';syncHud();showInfo(S.units[0]);
 }
@@ -1641,6 +1735,8 @@ function setView(){$('stage').classList.toggle('d3',use3D);if(G3.ok){G3.el.style
 $('bView').onclick=()=>{if(!HAS3D)return;use3D=!use3D;setView()};
 $('bRot').onclick=()=>{if(use3D)G3.yawT+=Math.PI/2};
 setView();
+$('bBgm').textContent='BGM：'+(MUS.on?'开':'关');$('bBgm').onclick=()=>{$('bBgm').textContent='BGM：'+(MUS.toggle()?'开':'关')};
+document.addEventListener('pointerdown',()=>{if($('title').style.display!=='none'&&!MUS.name)MUS.play('title')},{once:true});
 $('bSnd').onclick=()=>{snd=!snd;$('bSnd').textContent='音效：'+(snd?'开':'关')};
 $('camp').addEventListener('click',campAct);
 let PROG=0;try{PROG=+localStorage.getItem('hw_prog')||0}catch(e){}
@@ -1655,13 +1751,13 @@ $('pCh').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return
 drawTitle();
 let looping=false;
 function begin(i){$('title').style.display='none';$('end').style.display='none';beep(660,.05,'triangle');init(i);if(!looping){looping=true;requestAnimationFrame(loop)}}
-function toTitle(){if(S&&S.mode!=='idle'&&S.mode!=='move'&&!S.over)return;S&&(S.over=true);SELCH=Math.min(PROG,CHS.length-1);drawTitle();hideAll();$('end').style.display='none';$('title').style.display='grid'}
+function toTitle(){if(S&&S.mode!=='idle'&&S.mode!=='move'&&!S.over)return;S&&(S.over=true);SELCH=Math.min(PROG,CHS.length-1);drawTitle();hideAll();$('end').style.display='none';$('title').style.display='grid';MUS.play('title')}
 $('bRe').onclick=()=>begin(CHI);
 $('bNext').onclick=()=>begin(Math.min(CHI+1,CHS.length-1));
 $('bTitle').onclick=toTitle;$('bMenu').onclick=toTitle;
 $('bSpd').onclick=()=>{AF=AF===1?.55:1;$('bSpd').textContent='动画：'+(AF===1?'标准':'快速')};
 $('bStart').onclick=()=>begin(SELCH);
-window.HW={ref:i=>{setChapter(i);NOART=true;paintTerrain();NOART=false;return terr.toDataURL('image/png')},t:{S:()=>S,story,STORY,gameOver,fight,doHeal,atkW,die,gainExp,forecast,calc,setView:v=>{use3D=v;setView()}}};
+window.HW={ref:i=>{setChapter(i);NOART=true;paintTerrain();NOART=false;return terr.toDataURL('image/png')},t:{S:()=>S,MUS,story,STORY,gameOver,fight,doHeal,atkW,die,gainExp,forecast,calc,setView:v=>{use3D=v;setView()}}};
 loadAssets((n,t)=>{$('ld').textContent=`正在载入素材 ${n} / ${t}`}).then(()=>{if(IMG.title)$('title').style.backgroundImage=`url(${IMG.title.src})`;$('ld').textContent=Object.keys(IMG).length?'':'素材未找到，使用内置绘制美术';$('bStart').disabled=false});
 }
 </script>
