@@ -38,6 +38,7 @@ import {
 import { getSupportsForUnit, unlockSupportRank } from '../engine/supports.js';
 import { setupProceduralEnvironment } from '../render3d/env3d.js';
 import { getPBRSet } from '../render3d/pbrTextures.js';
+import { createCelFlameVFX, createWavingBannerMesh, getAnimeToonRamp, loadAnimePropGlb, hasAnimePropGlb } from '../render3d/animeFx.js';
 import {
   buildRealisticHumanoid3D,
   resolveActorDescriptor,
@@ -47,6 +48,7 @@ import {
   getRenderStyle,
   setRenderStyle,
 } from '../render3d/character3d.js';
+import { WeaponAttachmentSystem } from '../render3d/weapons3d.js';
 import { sfx } from '../audio/sfx.js';
 import { MUS } from '../audio/bgm.js';
 import { portrait, clearArt } from './assets.js';
@@ -54,7 +56,12 @@ import { story } from './vn.js';
 
 const $ = (id) => document.getElementById(id);
 
-/* Dedicated 3D Pedestal Showcase Stage for Real-Time Dress-Up & Weapon Inspection */
+/* Dedicated 3D Warm Knight's Pavilion & Stone Sanctuary Showcase Stage
+ * - 34° cinematic portrait lens with graceful golden-ratio hero framing (shifted left of parchment ledger!)
+ * - Silky unrestricted mouse-wheel zoom (0.85m macro hand/face close-up <-> 5.4m full-body)
+ * - Left-drag 360° orbit + Right-drag vertical elevation + 4 instant camera presets
+ * - Torchlit stone sanctuary arches, waving Frost Crow banners, warm cel-shaded braziers & floating dust motes
+ */
 class RosterStage3D {
   constructor(container) {
     this.container = container;
@@ -62,10 +69,14 @@ class RosterStage3D {
     this.raf = null;
     this.clock = new THREE.Clock();
     this.t = 0;
-    this.yaw = 0.28;
-    this.targetYaw = 0.28;
-    this.zoom = 0; // 0 = full body, 1 = upper body close-up
-    this.targetZoom = 0;
+    this.yaw = 0.26;
+    this.targetYaw = 0.26;
+    this.dist = 4.35;
+    this.targetDist = 4.35;
+    this.lookY = 0.94;
+    this.targetLookY = 0.94;
+    this.lookX = 0.48; // offsets hero smoothly into the golden-ratio left showcase area!
+    this.targetLookX = 0.48;
     this.drag = null;
     this.actorWrap = null;
     this.rig = null;
@@ -73,6 +84,8 @@ class RosterStage3D {
     this.animT = 0;
     this.animDur = 0.9;
     this.burstT = 0;
+    this.celFlames = [];
+    this.banners = [];
     this._init();
   }
 
@@ -81,7 +94,7 @@ class RosterStage3D {
     R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     R.outputColorSpace = THREE.SRGBColorSpace;
     R.toneMapping = THREE.NeutralToneMapping;
-    R.toneMappingExposure = 1.04;
+    R.toneMappingExposure = 1.06;
     R.shadowMap.enabled = true;
     R.shadowMap.type = THREE.PCFSoftShadowMap;
     R.domElement.style.width = '100%';
@@ -91,88 +104,202 @@ class RosterStage3D {
     this.container.appendChild(R.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#192234');
-    scene.fog = new THREE.FogExp2(0x192234, 0.065);
-    const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+    scene.background = new THREE.Color('#231e1b');
+    scene.fog = new THREE.FogExp2(0x28211b, 0.052);
+    // 34° portrait cinematic lens — zero fish-eye distortion, flattering anime hero proportions!
+    const cam = new THREE.PerspectiveCamera(34, 1.6, 0.08, 60);
 
-    this.envHandle = setupProceduralEnvironment(R, scene, 'studio', {
-      envIntensity: 0.72,
-      addSkyDome: false,
+    this.envHandle = setupProceduralEnvironment(R, scene, 'ford', {
+      envIntensity: 0.62,
+      addSkyDome: true,
+      skyRadius: 34,
     });
 
-    // Luminous 3-Point Japanese Anime Studio Lighting (crisp silver hair strands + porcelain face, zero blowout!)
-    const hemi = new THREE.HemisphereLight(0xfff9f4, 0x9aa4c8, 1.05);
-    const frontKey = new THREE.DirectionalLight(0xfff7ee, 1.12);
-    frontKey.position.set(1.2, 2.5, 4.4);
+    // Warm Torchlit Medieval Sanctuary 3-Point + Candle Rim Lighting
+    const hemi = new THREE.HemisphereLight(0xfff5e4, 0x6f5e52, 1.15);
+    const frontKey = new THREE.DirectionalLight(0xfff3de, 1.32);
+    frontKey.position.set(1.8, 3.2, 4.6);
     frontKey.castShadow = true;
     frontKey.shadow.mapSize.set(1024, 1024);
     frontKey.shadow.bias = -0.0004;
-    Object.assign(frontKey.shadow.camera, { left: -2.2, right: 2.2, top: 2.6, bottom: -0.5, near: 0.5, far: 12 });
-    const frontFill = new THREE.DirectionalLight(0xe4eeff, 0.56);
-    frontFill.position.set(-2.6, 1.8, 3.4);
-    const rim = new THREE.DirectionalLight(0xb8e0ff, 1.25);
-    rim.position.set(-1.6, 2.7, -3.6);
+    Object.assign(frontKey.shadow.camera, { left: -2.8, right: 2.8, top: 3.0, bottom: -0.5, near: 0.5, far: 14 });
+    const frontFill = new THREE.DirectionalLight(0xd8e6ff, 0.52);
+    frontFill.position.set(-2.8, 2.0, 3.6);
+    const rim = new THREE.DirectionalLight(0xffcf88, 1.15);
+    rim.position.set(-2.0, 2.8, -3.4);
     this.hemi = hemi;
     this.frontKey = frontKey;
     this.frontFill = frontFill;
     this.rim = rim;
     scene.add(hemi, frontKey, frontFill, rim);
 
-    // Carved Stone Dais Pedestal + Golden Runic Inlay Ring
+    // Warm Carved Stone Sanctuary Floor, Dais & Heraldic Runner
     const stonePbr = getPBRSet('stone', 256);
+    const woodPbr = getPBRSet('wood', 256);
+    const ramp = getAnimeToonRamp();
+
     const daisMat = new THREE.MeshStandardMaterial({
       map: stonePbr.map,
       normalMap: stonePbr.normalMap,
-      roughness: 0.72,
-      metalness: 0.12,
-      color: 0x9aa0aa,
+      roughness: 0.74,
+      metalness: 0.1,
+      color: 0xc8b9a0,
+    });
+    const pillarMat = new THREE.MeshToonMaterial({
+      map: stonePbr.map,
+      color: 0xd4c3a8,
+      gradientMap: ramp,
+    });
+    const timberMat = new THREE.MeshToonMaterial({
+      map: woodPbr.map,
+      color: 0x7c5434,
+      gradientMap: ramp,
+    });
+    const velvetMat = new THREE.MeshToonMaterial({
+      color: 0x243b68,
+      gradientMap: ramp,
+    });
+    const tentMat = new THREE.MeshToonMaterial({
+      color: 0xede0c4,
+      gradientMap: ramp,
+      side: THREE.DoubleSide,
     });
     const goldMat = new THREE.MeshStandardMaterial({
       color: 0xe6be58,
-      emissive: 0xb68424,
-      emissiveIntensity: 0.38,
+      emissive: 0xa6741e,
+      emissiveIntensity: 0.32,
       roughness: 0.25,
-      metalness: 0.88,
+      metalness: 0.86,
     });
 
+    // Carved circular sanctuary dais with double golden filigree rings
     const dais = new THREE.Group();
-    const baseStep = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.32, 0.18, 32), daisMat);
-    baseStep.position.y = -0.09;
+    const baseStep = new THREE.Mesh(new THREE.CylinderGeometry(1.36, 1.52, 0.16, 36), daisMat);
+    baseStep.position.y = -0.08;
     baseStep.receiveShadow = true;
-    const topStep = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.02, 0.1, 32), daisMat);
-    topStep.position.y = -0.02;
+    const topStep = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.14, 0.08, 36), daisMat);
+    topStep.position.y = -0.01;
     topStep.receiveShadow = true;
-    const runeRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.018, 8, 48), goldMat);
+    const carpetDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.015, 32), velvetMat);
+    carpetDisc.position.y = 0.026;
+    carpetDisc.receiveShadow = true;
+    const runeRing = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.02, 8, 56), goldMat);
     runeRing.rotation.x = Math.PI / 2;
-    runeRing.position.y = 0.032;
-    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.014, 8, 48), goldMat);
+    runeRing.position.y = 0.036;
+    const outerRing = new THREE.Mesh(new THREE.TorusGeometry(1.34, 0.016, 8, 56), goldMat);
     outerRing.rotation.x = Math.PI / 2;
-    outerRing.position.y = -0.02;
-    dais.add(baseStep, topStep, runeRing, outerRing);
+    outerRing.position.y = 0.005;
+    dais.add(baseStep, topStep, carpetDisc, runeRing, outerRing);
     scene.add(dais);
     this.runeRing = runeRing;
 
-    // Subtle armory background stone floor + gothic pillars
+    // Warm stone flagstone pavilion floor + royal carpet runner
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(10, 32),
-      new THREE.MeshStandardMaterial({ color: 0x19202d, roughness: 0.85, metalness: 0.1 })
+      new THREE.CircleGeometry(14, 40),
+      new THREE.MeshStandardMaterial({
+        map: stonePbr.map,
+        color: 0x64594c,
+        roughness: 0.86,
+        metalness: 0.08,
+      })
     );
     floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.18;
+    floor.position.y = -0.16;
     floor.receiveShadow = true;
     scene.add(floor);
 
-    for (const sx of [-2.4, 2.4]) {
-      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 5.2, 10), daisMat);
-      pil.position.set(sx, 2.4, -3.2);
-      scene.add(pil);
+    const runner = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.02, 9.5), velvetMat);
+    runner.position.set(0, -0.145, 1.4);
+    runner.receiveShadow = true;
+    const runnerTrimL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.024, 9.5), goldMat);
+    runnerTrimL.position.set(-0.7, -0.144, 1.4);
+    const runnerTrimR = runnerTrimL.clone();
+    runnerTrimR.position.x = 0.7;
+    scene.add(runner, runnerTrimL, runnerTrimR);
+
+    // Medieval Knight's Pavilion & Stone Sanctuary Colonnade + Draped Tent Canopy + Waving Banners
+    for (const [px, pz] of [
+      [-2.3, -2.5],
+      [2.3, -2.5],
+      [-4.2, -1.0],
+      [4.2, -1.0],
+      [-3.4, -5.2],
+      [3.4, -5.2],
+    ]) {
+      const colGrp = new THREE.Group();
+      colGrp.position.set(px, -0.16, pz);
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.34, 0.68), pillarMat);
+      plinth.position.y = 0.17;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 4.4, 12), pillarMat);
+      shaft.position.y = 2.4;
+      shaft.castShadow = shaft.receiveShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.26, 0.74), pillarMat);
+      cap.position.y = 4.68;
+      colGrp.add(plinth, shaft, cap);
+      scene.add(colGrp);
+    }
+
+    // Grand stone gothic arch spanning the sanctuary behind the hero
+    const archRing = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.24, 10, 28, Math.PI), pillarMat);
+    archRing.position.set(0, 3.05, -2.5);
+    scene.add(archRing);
+
+    // Warm cream canvas Knight's Pavilion Canopy + timber crossbeam overhead
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.22, 0.26), timberMat);
+    beam.position.set(0, 4.55, -2.5);
+    scene.add(beam);
+    const canopyGeo = new THREE.PlaneGeometry(11.5, 8.2, 8, 6);
+    const cp = canopyGeo.attributes.position;
+    for (let i = 0; i < cp.count; i++) {
+      const x = cp.getX(i);
+      const y = cp.getY(i);
+      cp.setZ(i, Math.cos((x / 5.75) * Math.PI * 0.5) * 0.65 - Math.abs(y) * 0.08);
+    }
+    canopyGeo.computeVertexNormals();
+    const canopy = new THREE.Mesh(canopyGeo, tentMat);
+    canopy.rotation.x = Math.PI * 0.52;
+    canopy.position.set(0, 4.95, -0.6);
+    scene.add(canopy);
+
+    // Twin GLSL Wind-Waving Frost Crow Royal Banners hanging on inner columns
+    for (const bx of [-1.72, 1.72]) {
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.92, 6), goldMat);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(bx, 3.45, -2.18);
+      const b = createWavingBannerMesh(0.76, 1.85, '#224782', '#ebc664');
+      b.mesh.position.set(bx, 3.43, -2.18);
+      scene.add(rod, b.mesh);
+      this.banners.push(b);
+    }
+
+    // Twin warm flickering iron braziers with GLSL cel flames & warm amber candle point lights!
+    for (const [bx, bz] of [
+      [-1.78, -1.25],
+      [1.78, -1.25],
+    ]) {
+      const bGrp = new THREE.Group();
+      bGrp.position.set(bx, -0.15, bz);
+      scene.add(bGrp);
+      if (hasAnimePropGlb('prop_brazier')) {
+        loadAnimePropGlb('prop_brazier', 0.92, { outlineFactor: 0.0012 }).then((m) => {
+          if (m) bGrp.add(m);
+        });
+      } else {
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.14, 0.82, 8), timberMat);
+        bowl.position.y = 0.41;
+        bGrp.add(bowl);
+      }
+      const flame = createCelFlameVFX(0.54, true);
+      flame.group.position.set(0, 0.88, 0);
+      bGrp.add(flame.group);
+      this.celFlames.push(flame);
     }
 
     // Flourish / Equipment change golden burst ring
     this.burstRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.65, 0.032, 8, 32),
+      new THREE.TorusGeometry(0.72, 0.03, 8, 36),
       new THREE.MeshBasicMaterial({
-        color: 0xffe088,
+        color: 0xffe492,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
@@ -182,36 +309,36 @@ class RosterStage3D {
     this.burstRing.position.y = 0.25;
     scene.add(this.burstRing);
 
-    // Rising golden dust motes around the pedestal
-    const mCount = 64;
+    // Floating warm golden sanctuary dust motes
+    const mCount = 85;
     const mGeo = new THREE.BufferGeometry();
     const mPos = new Float32Array(mCount * 3);
     for (let i = 0; i < mCount; i++) {
       const a = Math.random() * Math.PI * 2;
-      const rad = 0.55 + Math.random() * 1.4;
+      const rad = 0.7 + Math.random() * 2.8;
       mPos[i * 3] = Math.cos(a) * rad;
-      mPos[i * 3 + 1] = Math.random() * 2.5;
+      mPos[i * 3 + 1] = Math.random() * 3.2;
       mPos[i * 3 + 2] = Math.sin(a) * rad;
     }
     mGeo.setAttribute('position', new THREE.BufferAttribute(mPos, 3));
     this.motes = new THREE.Points(
       mGeo,
       new THREE.PointsMaterial({
-        color: 0xffdf8c,
-        size: 0.038,
+        color: 0xffe296,
+        size: 0.036,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.68,
         blending: THREE.AdditiveBlending,
       })
     );
     scene.add(this.motes);
 
     const { composer, bloom } = createSafeBloomComposer(R, scene, cam, {
-      width: 600,
-      height: 600,
+      width: 960,
+      height: 640,
       strength: 0.16,
-      radius: 0.4,
-      threshold: 1.08,
+      radius: 0.42,
+      threshold: 1.04,
     });
 
     this.R = R;
@@ -221,28 +348,47 @@ class RosterStage3D {
     this.bloom = bloom;
     this.applyLightingForStyle(getRenderStyle());
 
-    // 360-degree drag orbit & wheel zoom
-    R.domElement.addEventListener('pointerdown', (e) => {
-      this.drag = { x: e.clientX };
-    });
+    // Bind Left-drag 360° orbit, Right-drag vertical height adjustment, and SILKY Mouse Wheel Zoom!
+    const bindTarget = document.querySelector('#roster3d .r3-left') || this.container;
+    const onPointerDown = (e) => {
+      if (!this.active) return;
+      if (e.target.closest && e.target.closest('button')) return;
+      if (e.button === 0 || e.button === 2) {
+        this.drag = { btn: e.button, x: e.clientX, y: e.clientY };
+      }
+    };
+    const onWheel = (e) => {
+      if (!this.active) return;
+      // Do not hijack scrolling inside the right-hand parchment tab list!
+      if (e.target.closest && e.target.closest('.r3-right')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = Math.exp(Math.max(-160, Math.min(160, e.deltaY)) * 0.0014);
+      this.targetDist = Math.max(0.75, Math.min(5.4, this.targetDist * factor));
+    };
+
+    this.container.addEventListener('pointerdown', onPointerDown);
+    bindTarget.addEventListener('pointerdown', onPointerDown);
+    this.container.addEventListener('wheel', onWheel, { passive: false });
+    bindTarget.addEventListener('wheel', onWheel, { passive: false });
+    this.container.addEventListener('contextmenu', (e) => e.preventDefault());
+    bindTarget.addEventListener('contextmenu', (e) => e.preventDefault());
+
     window.addEventListener('pointermove', (e) => {
       if (!this.drag || !this.active) return;
       const dx = e.clientX - this.drag.x;
-      this.targetYaw += dx * 0.012;
+      const dy = e.clientY - this.drag.y;
       this.drag.x = e.clientX;
+      this.drag.y = e.clientY;
+      if (this.drag.btn === 0) {
+        this.targetYaw += dx * 0.011;
+      } else if (this.drag.btn === 2) {
+        this.targetLookY = Math.max(0.42, Math.min(1.68, this.targetLookY + dy * 0.0045));
+      }
     });
     window.addEventListener('pointerup', () => {
       this.drag = null;
     });
-    R.domElement.addEventListener(
-      'wheel',
-      (e) => {
-        if (!this.active) return;
-        e.preventDefault();
-        this.targetZoom = Math.max(0, Math.min(1, this.targetZoom - Math.sign(e.deltaY) * 0.25));
-      },
-      { passive: false }
-    );
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.container);
@@ -252,56 +398,37 @@ class RosterStage3D {
   applyLightingForStyle(styleMode) {
     if (!this.R || !this.hemi) return;
     if (styleMode === 'anime_cel') {
-      // Plan A: Crisp vibrant Japanese cel-shaded anime studio lighting
-      this.R.toneMappingExposure = 1.04;
-      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.45;
-      this.hemi.color.setHex(0xfffdf8);
-      this.hemi.groundColor.setHex(0xb4c2e0);
-      this.hemi.intensity = 1.12;
-      this.frontKey.color.setHex(0xfffaf2);
-      this.frontKey.intensity = 1.28;
-      this.frontKey.position.set(1.4, 2.8, 4.2);
-      this.frontFill.color.setHex(0xebf2ff);
-      this.frontFill.intensity = 0.46;
-      this.rim.color.setHex(0xffffff);
-      this.rim.intensity = 0.72;
-      if (this.bloom) {
-        this.bloom.threshold = 1.18;
-        this.bloom.strength = 0.12;
-      }
-    } else if (styleMode === 'realistic_pbr') {
-      // Plan B: Refined adult dark-fantasy 3-point PBR RPG studio lighting (BDO / FFXVI)
       this.R.toneMappingExposure = 1.06;
-      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 1.08;
-      this.hemi.color.setHex(0xfff8f0);
-      this.hemi.groundColor.setHex(0x6e7896);
-      this.hemi.intensity = 0.94;
-      this.frontKey.color.setHex(0xfff4e4);
-      this.frontKey.intensity = 1.52;
-      this.frontKey.position.set(2.1, 3.0, 3.8);
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.52;
+      this.hemi.color.setHex(0xfff6e8);
+      this.hemi.groundColor.setHex(0x887466);
+      this.hemi.intensity = 1.15;
+      this.frontKey.color.setHex(0xfff4e2);
+      this.frontKey.intensity = 1.32;
+      this.frontKey.position.set(1.8, 3.0, 4.4);
       this.frontFill.color.setHex(0xdce8ff);
-      this.frontFill.intensity = 0.62;
-      this.rim.color.setHex(0xc4e2ff);
-      this.rim.intensity = 1.48;
+      this.frontFill.intensity = 0.48;
+      this.rim.color.setHex(0xffd28e);
+      this.rim.intensity = 1.05;
       if (this.bloom) {
-        this.bloom.threshold = 1.08;
+        this.bloom.threshold = 1.12;
         this.bloom.strength = 0.14;
       }
     } else {
-      this.R.toneMappingExposure = 1.04;
-      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.72;
-      this.hemi.color.setHex(0xfff9f4);
-      this.hemi.groundColor.setHex(0x9aa4c8);
-      this.hemi.intensity = 1.05;
-      this.frontKey.color.setHex(0xfff7ee);
-      this.frontKey.intensity = 1.12;
-      this.frontKey.position.set(1.2, 2.5, 4.4);
-      this.frontFill.color.setHex(0xe4eeff);
-      this.frontFill.intensity = 0.56;
-      this.rim.color.setHex(0xb8e0ff);
-      this.rim.intensity = 1.25;
+      this.R.toneMappingExposure = 1.06;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.96;
+      this.hemi.color.setHex(0xfff4e6);
+      this.hemi.groundColor.setHex(0x6e6056);
+      this.hemi.intensity = 0.98;
+      this.frontKey.color.setHex(0xfff1dc);
+      this.frontKey.intensity = 1.48;
+      this.frontKey.position.set(2.1, 3.0, 4.0);
+      this.frontFill.color.setHex(0xdce8ff);
+      this.frontFill.intensity = 0.58;
+      this.rim.color.setHex(0xffcf88);
+      this.rim.intensity = 1.32;
       if (this.bloom) {
-        this.bloom.threshold = 1.08;
+        this.bloom.threshold = 1.06;
         this.bloom.strength = 0.14;
       }
     }
@@ -317,7 +444,7 @@ class RosterStage3D {
     const wrap = new THREE.Group();
     const rig = buildRealisticHumanoid3D(u, { dismounted: true });
     wrap.add(rig.root);
-    wrap.position.y = 0.03;
+    wrap.position.y = 0.036;
     this.scene.add(wrap);
     this.actorWrap = wrap;
     this.rig = rig;
@@ -333,18 +460,64 @@ class RosterStage3D {
   triggerFlourish() {
     this.animState = 'flourish';
     this.animT = 0;
-    this.animDur = 0.92;
+    this.animDur = 0.96;
     this.burstT = 1.0;
   }
 
+  setCameraPreset(preset) {
+    if (preset === 'full') {
+      this.targetDist = 4.35;
+      this.targetLookY = 0.94;
+      this.targetLookX = 0.48;
+      this.targetYaw = 0.26;
+    } else if (preset === 'half') {
+      this.targetDist = 2.35;
+      this.targetLookY = 1.24;
+      this.targetLookX = 0.34;
+      this.targetYaw = 0.22;
+    } else if (preset === 'face') {
+      this.targetDist = 1.36;
+      this.targetLookY = 1.5;
+      this.targetLookX = 0.22;
+      this.targetYaw = 0.16;
+    } else if (preset === 'grip') {
+      this.focusRightHandGrip();
+    }
+  }
+
+  focusRightHandGrip() {
+    // Positive yaw (+0.40) turns character's RIGHT hand (-X side) directly toward the camera!
+    this.targetYaw = 0.42;
+    this.targetDist = 1.05;
+    this.targetLookY = 0.94;
+    this.targetLookX = 0.04;
+    if (this.actorWrap && this.rig && this.rig.glbRoot) {
+      const prevYaw = this.actorWrap.rotation.y;
+      this.actorWrap.rotation.y = this.targetYaw;
+      this.actorWrap.updateMatrixWorld(true);
+      const sock = WeaponAttachmentSystem.findRightHandSocket(this.rig.glbRoot);
+      if (sock) {
+        const wp = new THREE.Vector3();
+        sock.getWorldPosition(wp);
+        // Place the curled 5-finger right-hand sword grip dead-center in the left 56% showcase panel (NDC x ≈ -0.42)
+        const aspect = this.cam ? this.cam.aspect : 1.6;
+        const halfW = this.targetDist * Math.tan((34 * Math.PI) / 360) * aspect;
+        this.targetLookX = wp.x + halfW * 0.42;
+        this.targetLookY = Math.max(0.62, Math.min(1.45, wp.y - 0.02));
+      }
+      this.actorWrap.rotation.y = prevYaw;
+      this.actorWrap.updateMatrixWorld(true);
+    }
+  }
+
   setZoomPreset(z) {
-    this.targetZoom = z;
+    this.setCameraPreset(z > 0.5 ? 'half' : 'full');
   }
 
   resize() {
     if (!this.R || !this.container) return;
-    const w = Math.max(1, this.container.clientWidth || 560);
-    const h = Math.max(1, this.container.clientHeight || 540);
+    const w = Math.max(1, this.container.clientWidth || 960);
+    const h = Math.max(1, this.container.clientHeight || 640);
     this.R.setSize(w, h, false);
     this.composer.setSize(w, h);
     this.bloom.setSize(w, h);
@@ -364,14 +537,16 @@ class RosterStage3D {
       const dt = Math.min(0.05, this.clock.getDelta() || 0.016);
       this.t += dt;
 
-      this.yaw += (this.targetYaw - this.yaw) * Math.min(1, dt * 8);
-      this.zoom += (this.targetZoom - this.zoom) * Math.min(1, dt * 7);
+      const damp = 1 - Math.exp(-8.5 * dt);
+      this.yaw += (this.targetYaw - this.yaw) * damp;
+      this.dist += (this.targetDist - this.dist) * damp;
+      this.lookY += (this.targetLookY - this.lookY) * damp;
+      this.lookX += (this.targetLookX - this.lookX) * damp;
 
-      const camDist = 3.45 - this.zoom * 1.88;
-      const camY = 1.16 + this.zoom * 0.34;
-      const lookY = 0.96 + this.zoom * 0.48;
-      this.cam.position.set(0, camY, camDist);
-      this.cam.lookAt(0, lookY, 0);
+      // Smooth cinematic portrait camera tracking
+      const camY = this.lookY + 0.16 * (this.dist / 4.35);
+      this.cam.position.set(this.lookX, camY, this.dist);
+      this.cam.lookAt(this.lookX, this.lookY, 0);
 
       if (this.actorWrap && this.rig) {
         this.actorWrap.rotation.y = this.yaw;
@@ -391,6 +566,9 @@ class RosterStage3D {
         }
       }
 
+      for (const cf of this.celFlames) cf.update(this.t, dt);
+      for (const b of this.banners) b.update(this.t);
+
       if (this.burstT > 0) {
         this.burstT = Math.max(0, this.burstT - dt * 1.6);
         const k = 1 - this.burstT;
@@ -399,11 +577,11 @@ class RosterStage3D {
         this.burstRing.material.opacity = this.burstT * 0.85;
       }
 
-      // Gently drift dust motes upward
+      // Gently drift warm golden dust motes upward
       const mp = this.motes.geometry.attributes.position;
       for (let i = 0; i < mp.count; i++) {
-        let y = mp.getY(i) + dt * (0.18 + (i % 4) * 0.05);
-        if (y > 2.6) y = 0.05;
+        let y = mp.getY(i) + dt * (0.14 + (i % 4) * 0.04);
+        if (y > 3.2) y = 0.08;
         mp.setY(i, y);
       }
       mp.needsUpdate = true;
@@ -494,21 +672,25 @@ function renderPanel(playFlourish = false) {
     `;
   }
 
-  // Right Panel: Character Strip
+  // Right Panel: Classical Fire Emblem Diamond Portrait Medallion Strip
   const strip = $('r3RosterStrip');
   if (strip) {
     strip.innerHTML = us
       .map((v, i) => {
         const hasSup = getSupportsForUnit(v.name).some((s) => s.unlockable);
+        const vw = WP[getEquippedWeaponId(v)] || WP.iron_sword;
         return `<button class="r3-av ${i === selIdx ? 'sel' : ''}" data-r3-unit="${i}">
-          <canvas width="76" height="92" data-r3-p="${i}"></canvas>
+          <div class="r3-dia-wrap">
+            <div class="r3-dia"><canvas width="92" height="112" data-r3-p="${i}"></canvas></div>
+            <i class="r3-av-wp" style="background:${WT[vw.t][1]}">${WT[vw.t][0]}</i>
+          </div>
           <span>${esc(v.name)}${hasSup ? '<b>✦</b>' : ''}</span>
-          <small>Lv${v.lv}</small>
+          <small>Lv.${v.lv}</small>
         </button>`;
       })
       .join('');
     strip.querySelectorAll('canvas[data-r3-p]').forEach((cv) => {
-      cv.getContext('2d').drawImage(portrait(us[+cv.dataset.r3P]), 0, 0, 76, 92);
+      cv.getContext('2d').drawImage(portrait(us[+cv.dataset.r3P]), 0, 0, 92, 112);
     });
   }
 
@@ -834,12 +1016,22 @@ export function bindRoster3DControls() {
     }
 
     if (b.id === 'r3CamFull') {
-      stage3d && stage3d.setZoomPreset(0);
+      stage3d && stage3d.setCameraPreset('full');
       sfx.sel();
       return;
     }
     if (b.id === 'r3CamClose') {
-      stage3d && stage3d.setZoomPreset(1);
+      stage3d && stage3d.setCameraPreset('half');
+      sfx.sel();
+      return;
+    }
+    if (b.id === 'r3CamFace') {
+      stage3d && stage3d.setCameraPreset('face');
+      sfx.sel();
+      return;
+    }
+    if (b.id === 'r3CamGrip') {
+      stage3d && stage3d.setCameraPreset('grip');
       sfx.sel();
       return;
     }

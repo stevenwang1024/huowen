@@ -20,6 +20,18 @@ const RIGHT_HAND_BONE_NAMES = [
   'rightHandAnchor',
 ];
 
+const LEFT_HAND_BONE_NAMES = [
+  'mixamorigLeftHand',
+  'mixamorig:LeftHand',
+  'LeftHand',
+  'hand_l',
+  'Hand_L',
+  'Left_Hand',
+  'l_hand',
+  'Bip01_L_Hand',
+  'leftHandAnchor',
+];
+
 /* Plan A Japanese Cel-Shaded Weapon Materials (crisp toon shading + zero oily PBR glare) */
 function matMetal(color, _roughness = 0.24, _metalness = 0.88, opts = {}) {
   return new THREE.MeshToonMaterial({
@@ -165,10 +177,10 @@ export function buildDetailedWeapon3D(weaponId = 'iron_sword', upgradeLevel = 0)
           : ironMat;
     const guardMat = isOath || isSilver ? goldMat : isSteel ? darkIronMat : bronzeMat;
 
-    // Pommel + wrapped grip
-    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.028, 0), guardMat);
-    pommel.position.y = -0.14;
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.02, 0.22, 8), leatherMat);
+    // Pommel + tactile leather-wrapped hilt grip (sized to fill curled 5-finger fist cleanly)
+    const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), guardMat);
+    pommel.position.y = -0.155;
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.023, 0.24, 10), leatherMat);
     grip.position.y = -0.02;
     g.add(pommel, grip);
 
@@ -416,18 +428,31 @@ export class WeaponAttachmentSystem {
       const n = o.name || '';
       if (RIGHT_HAND_BONE_NAMES.includes(n)) {
         exact = o;
-      } else if (!fuzzy && (o.isBone || o.isGroup) && /right.?hand|hand.?r\b|r.?hand/i.test(n)) {
+      } else if (!fuzzy && (o.isBone || o.isGroup) && /right.?hand|hand.?r\b|r.?hand/i.test(n) && !/thumb|index|middle|ring|pinky/i.test(n)) {
         fuzzy = o;
       }
     });
     return exact || fuzzy;
   }
 
-  static attach(rootObj, weaponId, upgradeLevel = 0, opts = {}) {
-    const socket = WeaponAttachmentSystem.findRightHandSocket(rootObj);
-    if (!socket) return null;
+  static findLeftHandSocket(rootObj) {
+    if (!rootObj) return null;
+    let exact = null;
+    let fuzzy = null;
+    rootObj.traverse((o) => {
+      if (exact) return;
+      const n = o.name || '';
+      if (LEFT_HAND_BONE_NAMES.includes(n)) {
+        exact = o;
+      } else if (!fuzzy && (o.isBone || o.isGroup) && /left.?hand|hand.?l\b|l.?hand/i.test(n) && !/thumb|index|middle|ring|pinky/i.test(n)) {
+        fuzzy = o;
+      }
+    });
+    return exact || fuzzy;
+  }
 
-    // Remove previous attached weapon
+  static _clearSocketWeapons(socket) {
+    if (!socket) return;
     for (let i = socket.children.length - 1; i >= 0; i--) {
       if (socket.children[i].userData && socket.children[i].userData.isAttachedWeapon) {
         const old = socket.children[i];
@@ -441,16 +466,27 @@ export class WeaponAttachmentSystem {
         });
       }
     }
+  }
+
+  static attach(rootObj, weaponId, upgradeLevel = 0, opts = {}) {
+    const rightSocket = WeaponAttachmentSystem.findRightHandSocket(rootObj);
+    const leftSocket = WeaponAttachmentSystem.findLeftHandSocket(rootObj);
+    WeaponAttachmentSystem._clearSocketWeapons(rightSocket);
+    WeaponAttachmentSystem._clearSocketWeapons(leftSocket);
+
+    const wp = WP[weaponId] || WP.iron_sword;
+    const useLeft = wp.t === 'bow' && leftSocket && leftSocket.isBone;
+    const socket = useLeft ? leftSocket : rightSocket;
+    if (!socket) return null;
 
     const wpMesh = buildDetailedWeapon3D(weaponId, upgradeLevel);
     wpMesh.userData.isAttachedWeapon = true;
     wpMesh.userData.weaponId = weaponId;
     wpMesh.userData.upgradeLevel = upgradeLevel;
 
-    const wp = WP[weaponId] || WP.iron_sword;
     const isGlbBone = !!socket.isBone;
     if (isGlbBone) {
-      // Ensure world matrices are fresh (Mixamo Armature uses 0.01 cm->m scale!)
+      // Ensure world matrices are fresh
       rootObj.updateMatrixWorld(true);
       const worldScale = new THREE.Vector3(1, 1, 1);
       socket.getWorldScale(worldScale);
@@ -459,34 +495,33 @@ export class WeaponAttachmentSystem {
       const relScale = worldScale.y > 0.0001 ? rootScale.y / worldScale.y : 1;
       wpMesh.scale.setScalar((opts.scale || 1.0) * relScale);
 
-      // Compute exact character-space target orientation -> convert into RightHand bone local space!
-      // Character space: +Y = up, +Z = forward, -X = character right side.
-      // Weapon mesh space: +Y = grip -> tip/blade direction.
-      const desiredEuler = new THREE.Euler();
-      if (wp.t === 'lance') {
-        // Commanding upright royal guard lance carry (spearhead upright, zero torso clipping!)
-        desiredEuler.set(0.14, 0.0, -0.34, 'YXZ');
+      // Align weapon hilt directly into the EXACT center of the curled 5-finger fist hollow!
+      // In Mixamo RightHand local space:
+      //   +Y = wrist -> knuckles (knuckle/palm grip center at y = 0.092m)
+      //   -X = inner palm hollow (fist center at x = -0.024m; mirrored +0.024m for LeftHand)
+      //   +Z = thumb/index side (blade exits cleanly out thumb/index side of curled fist!)
+      //   -Z = pinky side (pommel exits cleanly out pinky side!)
+      if (useLeft) {
+        // Archer holds bow riser firmly in curled LeftHand
+        wpMesh.position.set(0.024 * relScale, 0.090 * relScale, 0.006 * relScale);
+        wpMesh.rotation.set(1.48, 0.15, -0.08);
+      } else if (wp.t === 'lance') {
+        wpMesh.position.set(-0.024 * relScale, 0.092 * relScale, 0.004 * relScale);
+        wpMesh.rotation.set(1.42, 0.0, 0.04);
       } else if (wp.t === 'staff' || wp.t === 'anima' || wp.t === 'light') {
-        // Graceful upright mage/cleric staff carry beside shoulder
-        desiredEuler.set(0.10, 0.0, -0.44, 'YXZ');
-      } else if (wp.t === 'bow') {
-        desiredEuler.set(0.08, Math.PI * 0.5, 0.0, 'YXZ');
+        wpMesh.position.set(-0.024 * relScale, 0.092 * relScale, 0.004 * relScale);
+        wpMesh.rotation.set(1.42, 0.0, 0.04);
       } else if (wp.t === 'axe') {
-        desiredEuler.set(Math.PI * 0.38, 0.12, -0.14, 'YXZ');
+        wpMesh.position.set(-0.024 * relScale, 0.092 * relScale, 0.004 * relScale);
+        wpMesh.rotation.set(1.38, -Math.PI * 0.45, 0.06);
+      } else if (wp.t === 'bow') {
+        wpMesh.position.set(-0.024 * relScale, 0.092 * relScale, 0.004 * relScale);
+        wpMesh.rotation.set(1.45, Math.PI * 0.5, 0.0);
       } else {
-        // Heroic knightly sword hold: angled forward & slightly downward clear of cloak and legs
-        desiredEuler.set(Math.PI * 0.62, -0.14, -0.12, 'YXZ');
+        // Sword: hilt locked dead-center inside curled 5-finger fist, blade exiting thumb/index side cleanly!
+        wpMesh.position.set(-0.024 * relScale, 0.092 * relScale, 0.006 * relScale);
+        wpMesh.rotation.set(1.36, 0.0, 0.06);
       }
-
-      const desiredQ = new THREE.Quaternion().setFromEuler(desiredEuler);
-      const socketWorldQ = new THREE.Quaternion();
-      socket.getWorldQuaternion(socketWorldQ);
-      const rootWorldQ = new THREE.Quaternion();
-      rootObj.getWorldQuaternion(rootWorldQ);
-      wpMesh.quaternion.copy(socketWorldQ).invert().multiply(rootWorldQ).multiply(desiredQ);
-
-      // Center grip cleanly inside palm
-      wpMesh.position.set(0, 0.03 * relScale, 0);
     } else {
       wpMesh.scale.setScalar(opts.scale || 1.0);
       wpMesh.rotation.set(Math.PI * 0.36, 0, 0);

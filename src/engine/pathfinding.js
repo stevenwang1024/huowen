@@ -68,24 +68,45 @@ export function rangeFrom(tiles, ws) {
   return s;
 }
 
-let dzCache = { k: '', s: null };
+let dzCache = { k: '', s: null, byEnemy: null };
 export function clearDangerCache() {
-  dzCache = { k: '', s: null };
+  dzCache = { k: '', s: null, byEnemy: null };
 }
 
-export function dangerSet() {
+function buildDangerCache() {
   const key =
     ctxState.CHI +
     '|' +
     alive()
       .map((u) => u.id + ':' + u.x + ',' + u.y)
       .join('|');
-  if (dzCache.k === key) return dzCache.s;
+  if (dzCache.k === key && dzCache.s) return dzCache;
   const s = new Set();
+  const byEnemy = [];
   for (const e of alive().filter((u) => u.team === 'e')) {
+    const ws = atkW(e);
+    if (!ws.length) continue;
     const R = e.ai === 'hold' ? { dist: new Map([[K(e.x, e.y), 0]]) } : reach(e);
-    for (const k of rangeFrom(new Set(ends(e, R)), atkW(e))) s.add(k);
+    const atkTiles = rangeFrom(new Set(ends(e, R)), ws);
+    for (const k of atkTiles) s.add(k);
+    byEnemy.push({ enemy: e, tiles: atkTiles });
   }
-  dzCache = { k: key, s };
-  return s;
+  dzCache = { k: key, s, byEnemy };
+  return dzCache;
+}
+
+export function dangerSet() {
+  return buildDangerCache().s;
+}
+
+/* Returns all living enemies capable of attacking tile (tx, ty) on their next turn (for FE3H Aggro Lines) */
+export function getThreateningEnemies(tx, ty) {
+  const cache = buildDangerCache();
+  if (!cache.byEnemy) return [];
+  const targetK = K(tx, ty);
+  const res = [];
+  for (const item of cache.byEnemy) {
+    if (item.tiles.has(targetK)) res.push(item.enemy);
+  }
+  return res;
 }

@@ -799,7 +799,7 @@ async function strike(a, d, f, st) {
   if (in3D) {
     G3.chars.faceUnitToward(a.id, d.x + 0.5, d.y + 0.5);
     G3.chars.faceUnitToward(d.id, a.x + 0.5, a.y + 0.5);
-    G3.chars.playAnim(a.id, magic ? 'cast' : 'attack', 0.48 * ctxState.AF);
+    G3.chars.playAnim(a.id, magic ? 'cast' : 'attack', 0.62 * ctxState.AF);
   }
 
   // Wind-up & delivery
@@ -897,9 +897,28 @@ async function strike(a, d, f, st) {
     );
 
     if (in3D) {
-      G3.chars.playAnim(d.id, 'hit', 0.35 * ctxState.AF);
-      if (dm && !magic && !ranged) G3.combatCam.spawnSlash3D(d.x + 0.5, d.y + 0.5, hexCol, cr ? 1.45 : 1.0);
-      if (dm) G3.combatCam.spawnImpactBurst3D(d.x + 0.5, d.y + 0.5, cr ? 0xffd34a : hexCol, cr ? 26 : 16, cr);
+      G3.chars.triggerHitStop(cr ? 0.11 : 0.08); // 80ms crisp hit-stop freeze frame!
+      G3.chars.playAnim(d.id, dm === 0 ? 'guard' : 'hit', 0.42 * ctxState.AF);
+      const strikeYaw = Math.atan2(d.x - a.x, d.y - a.y);
+      if (dm && !magic && !ranged) {
+        if (w.t === 'lance') {
+          G3.combatCam.spawnLanceSpiral3D(a.x + 0.5, a.y + 0.5, d.x + 0.5, d.y + 0.5, hexCol);
+        } else {
+          G3.combatCam.spawnSlash3D(d.x + 0.5, d.y + 0.5, hexCol, cr ? 1.55 : w.t === 'axe' ? 1.35 : 1.18, strikeYaw);
+          if (cr || w.t === 'sword') {
+            G3.combatCam.spawnSlash3D(d.x + 0.5, d.y + 0.5, 0xffffff, cr ? 1.35 : 0.96, strikeYaw + 0.35);
+          }
+        }
+      }
+      if (dm) {
+        G3.combatCam.spawnImpactBurst3D(
+          d.x + 0.5,
+          d.y + 0.5,
+          cr ? 0xffd34a : hexCol,
+          cr ? 30 : w.t === 'axe' ? 26 : 18,
+          cr || w.t === 'axe'
+        );
+      }
     }
 
     if (!dm) {

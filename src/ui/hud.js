@@ -134,33 +134,61 @@ export function tilePos(x, y) {
   return { l: x * TS * s, t: y * TS * s, s };
 }
 
+/* Fire Emblem: Three Houses Symmetrical Blue-Gold / Red-Gold 3D Combat Close-Up HUD Banners */
 export function cbSet(a, d, fa, fd) {
-  const side = (u, f) =>
-    `<div class="${u.team} r"><canvas width="208" height="256" data-u="${u.id}"></canvas><div><div class="n">${esc(u.name.split(' ').pop())}</div><div class="w">${
-      f ? `${ico(f.w.t)} ${esc(f.w.n)} · 命中 ${f.hit} · 必杀 ${f.crit}` : '无法反击'
-    }</div><div class="hpb ${u.team === 'e' ? 'e' : ''}"><i style="width:${(100 * u.hp) / u.mhp}%"></i></div><div class="hpn">${u.hp}<span class="w"> / ${u.mhp}</span></div></div></div>`;
+  const side = (u, f) => {
+    const isAlly = u.team === 'p';
+    const pct = Math.max(0, Math.min(100, (100 * u.hp) / Math.max(1, u.mhp)));
+    const shortName = esc(u.name.split(' ').pop());
+    const wpHtml = f
+      ? `${ico(f.w.t)} <span>${esc(f.w.n)}</span>${f.x2 ? '<em class="fe-x2">×2</em>' : ''}`
+      : '<span class="fe-nocnt">无法反击</span>';
+    return `<div class="fe-cb-wing ${isAlly ? 'p' : 'e'}">
+      <div class="fe-cb-namebar"><i class="fe-dia"></i><span>${shortName}</span><i class="fe-dia"></i></div>
+      <div class="fe-cb-hprow">
+        <div class="fe-hp-dia"><b>${u.hp}</b></div>
+        <div class="fe-hp-track"><i style="width:${pct}%"></i></div>
+      </div>
+      <div class="fe-cb-weapon"><i class="fe-dot"></i>${wpHtml}<i class="fe-dot"></i></div>
+      <div class="fe-cb-stats">
+        <div class="fe-stat-col"><span>威力</span><b>${f ? f.dmg : '—'}</b></div>
+        <div class="fe-stat-col"><span>命中</span><b>${f ? f.hit : '—'}</b></div>
+        <div class="fe-stat-col"><span>必杀</span><b>${f ? f.crit : '—'}</b></div>
+      </div>
+    </div>`;
+  };
   const P = a.team === 'p' ? [a, fa] : [d, fd];
   const E = a.team === 'p' ? [d, fd] : [a, fa];
   $('cb').innerHTML = side(...P) + side(...E);
-  $('cb').style.display = 'grid';
-  for (const c of $('cb').querySelectorAll('canvas')) {
-    const u = ctxState.S.units.find((v) => v.id === c.dataset.u);
-    if (u) c.getContext('2d').drawImage(portrait(u, true, unitExpr(u, true)), 0, 0, 208, 256);
-  }
+  $('cb').style.display = 'flex';
 }
 
+/* Classical Fire Emblem: Three Houses Ivory Parchment & Dual-Diamond Forecast Panel */
 export function showForecastUI(curWFn) {
   const S = ctxState.S;
   const u = S.sel;
   const t = S.targets[S.ti];
   const fc = $('fc');
   showInfo(t);
+
   if (S.mode === 'healt') {
-    fc.innerHTML = `<div class="fc-heads"><canvas width="84" height="104" data-u="${u.id}" data-e="happy"></canvas><span class="fc-vs" style="color:var(--green)">治疗</span><canvas width="84" height="104" data-u="${t.id}" data-e="${unitExpr(t, false)}"></canvas></div>
-    <table><tr><th class="pb">${esc(u.name)}</th><th></th><th class="pr" style="color:var(--green)">${esc(t.name)}</th></tr><tr><td class="big">${u.hp}</td><td class="l">HP</td><td class="big">${t.hp} → ${Math.min(
-      t.mhp,
-      t.hp + WP.heal.heal + Math.floor(u.mag / 2)
-    )}</td></tr></table><div class="hint">回复杖 · 点击目标确认</div>`;
+    const afterHp = Math.min(t.mhp, t.hp + WP.heal.heal + Math.floor(u.mag / 2));
+    fc.innerHTML = `
+      <div class="fe-fc-banner p"><span>${esc(u.name)}</span></div>
+      <div class="fe-fc-strip">${ico('staff')} <span>回复杖 · 圣光疗愈</span></div>
+      <div class="fe-fc-duel">
+        <div class="fe-fc-dia p"><canvas width="110" height="136" data-u="${u.id}" data-e="happy"></canvas></div>
+        <div class="fe-fc-dia g"><canvas width="110" height="136" data-u="${t.id}" data-e="${unitExpr(t, false)}"></canvas></div>
+      </div>
+      <div class="fe-fc-hpbar">
+        <span class="fe-hp-num">${u.hp}</span>
+        <div class="fe-hp-half p"><i style="width:${(100 * u.hp) / u.mhp}%"></i></div>
+        <div class="fe-hp-badge"><span>HP</span></div>
+        <div class="fe-hp-half g"><i style="width:${(100 * afterHp) / t.mhp}%"></i></div>
+        <span class="fe-hp-num">${afterHp}</span>
+      </div>
+      <div class="fe-fc-hint">点击目标确认治疗 · 回复 +${afterHp - t.hp} HP</div>
+    `;
   } else {
     const w = curWFn();
     const f = forecast(u, w, t);
@@ -170,22 +198,72 @@ export function showForecastUI(curWFn) {
     const ta = A.tr > 0 ? '<span class="adv">▲</span>' : A.tr < 0 ? '<span class="dis">▼</span>' : '';
     const td = D ? (D.tr > 0 ? '<span class="adv">▲</span>' : D.tr < 0 ? '<span class="dis">▼</span>' : '') : '';
     const after = (hp, o) => (!o ? hp : Math.max(0, hp - o.dmg * (o.x2 ? 2 : 1)));
-    const supLine =
+    const aAfter = after(u.hp, D);
+    const dAfter = after(t.hp, A);
+    const aCurPct = Math.round((100 * u.hp) / u.mhp);
+    const aAftPct = Math.round((100 * aAfter) / u.mhp);
+    const dCurPct = Math.round((100 * t.hp) / t.mhp);
+    const dAftPct = Math.round((100 * dAfter) / t.mhp);
+
+    const supHtml =
       A.sup && (A.sup.hit || A.sup.avo || A.sup.crit)
-        ? `<div class="hint" style="color:#2b639a">✦ 支援加成：命中 +${A.sup.hit} · 回避 +${A.sup.avo} · 必杀 +${A.sup.crit}（${esc(A.sup.partners.join('、'))}）</div>`
+        ? `<div class="fe-fc-sup">✦ 支援：命+${A.sup.hit} 避+${A.sup.avo} 必+${A.sup.crit}（${esc(A.sup.partners.join('、'))}）</div>`
         : '';
-    fc.innerHTML = `<div class="fc-heads"><canvas width="84" height="104" data-u="${u.id}" data-e="${unitExpr(u, true)}"></canvas><span class="fc-vs">VS</span><canvas width="84" height="104" data-u="${t.id}" data-e="${unitExpr(t, true)}"></canvas></div>
-    <table><tr><th class="pb">${esc(u.name)}</th><th></th><th class="pr">${esc(t.name.split(' ').pop())}</th></tr>
-    <tr><td>${ico(w.t)} ${esc(w.n)}${ta}${A.eff ? ' <b class="adv">特效</b>' : ''}</td><td class="l">武器</td><td>${D ? `${ico(D.w.t)} ${esc(D.w.n)}${td}` : '—'}</td></tr>
-    <tr><td class="big">${u.hp}<span class="l"> → ${after(u.hp, D)}</span></td><td class="l">HP</td><td class="big">${t.hp}<span class="l"> → ${after(t.hp, A)}</span></td></tr>
-    <tr><td class="big">${A.dmg}${A.x2 ? '<span class="x2">×2</span>' : ''}</td><td class="l">伤害</td><td class="big">${D ? D.dmg + (D.x2 ? '<span class="x2">×2</span>' : '') : '—'}</td></tr>
-    <tr><td class="big">${A.hit}</td><td class="l">命中</td><td class="big">${D ? D.hit : '—'}</td></tr>
-    <tr><td class="big">${A.crit}</td><td class="l">必杀</td><td class="big">${D ? D.crit : '—'}</td></tr></table>
-    ${supLine}
-    ${sigOf(u, w) ? `<div class="hint" style="color:#7a5414">★ 奥义「${esc(sigOf(u, w).n)}」发动率 ${sigRate(u)}%（伤害 ×1.5）</div>` : ''}
-    <div class="hint">${S.targets.length > 1 ? '方向键切换目标 · ' : ''}${
-      nv > 1 ? '<button id="sw" style="min-height:32px;padding:3px 10px;font-size:13px">换武器 (Q)</button> · ' : ''
-    }点击目标确认攻击</div>`;
+    const sigHtml = sigOf(u, w)
+      ? `<div class="fe-fc-sig">★ 奥义「${esc(sigOf(u, w).n)}」${sigRate(u)}%</div>`
+      : '';
+
+    fc.innerHTML = `
+      <div class="fe-fc-banner p"><span>${esc(u.name)}</span></div>
+      <div class="fe-fc-strip">
+        ${ico(w.t)} <b>${esc(w.n)}</b>${ta}${A.eff ? '<em class="fe-eff">特效</em>' : ''}
+        ${nv > 1 ? '<button id="sw" class="fe-sw-btn">换武器 (Q)</button>' : ''}
+      </div>
+      <div class="fe-fc-duel">
+        <div class="fe-fc-side">
+          <div class="fe-fc-dia p"><canvas width="110" height="136" data-u="${u.id}" data-e="${unitExpr(u, true)}"></canvas></div>
+          <div class="fe-fc-after ${aAfter === 0 ? 'ko' : ''}">${aAfter}</div>
+        </div>
+        <div class="fe-fc-side">
+          <div class="fe-fc-dia e"><canvas width="110" height="136" data-u="${t.id}" data-e="${unitExpr(t, true)}"></canvas></div>
+          <div class="fe-fc-after ${dAfter === 0 ? 'ko' : ''}">${dAfter}</div>
+        </div>
+      </div>
+      <div class="fe-fc-hpbar">
+        <span class="fe-hp-num">${u.hp}</span>
+        <div class="fe-hp-half p">
+          <em style="width:${aCurPct}%"></em>
+          <i style="width:${aAftPct}%"></i>
+        </div>
+        <div class="fe-hp-badge"><span>HP</span></div>
+        <div class="fe-hp-half e">
+          <em style="width:${dCurPct}%"></em>
+          <i style="width:${dAftPct}%"></i>
+        </div>
+        <span class="fe-hp-num">${t.hp}</span>
+      </div>
+      <div class="fe-fc-parch">
+        <div class="fe-fc-col p">
+          <div><b>${A.dmg}</b>${A.x2 ? '<em class="fe-x2">×2</em>' : ''}</div>
+          <div class="fe-hit">${A.hit}</div>
+          <div>${A.crit}</div>
+        </div>
+        <div class="fe-fc-mid">
+          <span>威力</span>
+          <span>命中</span>
+          <span>必杀</span>
+        </div>
+        <div class="fe-fc-col e">
+          <div><b>${D ? D.dmg : '—'}</b>${D && D.x2 ? '<em class="fe-x2">×2</em>' : ''}</div>
+          <div class="fe-hit">${D ? D.hit : '—'}</div>
+          <div>${D ? D.crit : '—'}</div>
+        </div>
+      </div>
+      ${supHtml}${sigHtml}
+      <div class="fe-fc-banner e"><span>${esc(t.name.split(' ').pop())}</span></div>
+      <div class="fe-fc-strip e">${D ? `${ico(D.w.t)} <b>${esc(D.w.n)}</b>${td}` : '<span>无法反击</span>'}</div>
+      <div class="fe-fc-hint">${S.targets.length > 1 ? '方向键切目标 · ' : ''}点击目标确认交战</div>
+    `;
     const sw = fc.querySelector('#sw');
     if (sw) {
       sw.onclick = (e) => {
@@ -198,13 +276,13 @@ export function showForecastUI(curWFn) {
   }
   for (const c of fc.querySelectorAll('canvas[data-u]')) {
     const cu = ctxState.S.units.find((v) => v.id === c.dataset.u);
-    if (cu) c.getContext('2d').drawImage(portrait(cu, false, c.dataset.e || 'normal'), 0, 0, 84, 104);
+    if (cu) c.getContext('2d').drawImage(portrait(cu, false, c.dataset.e || 'normal'), 0, 0, 110, 136);
   }
   const p = tilePos(t.x, t.y);
   fc.style.display = 'block';
   const W = $('stage').clientWidth;
-  fc.style.left = p.l > W / 2 ? '10px' : 'auto';
-  fc.style.right = p.l > W / 2 ? 'auto' : '10px';
+  fc.style.left = p.l > W / 2 ? '12px' : 'auto';
+  fc.style.right = p.l > W / 2 ? 'auto' : '12px';
 }
 
 /* Crit / Signature Cut-in with angry/special expression portrait */

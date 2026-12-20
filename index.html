@@ -59,30 +59,38 @@
   <div class="wm-shop-modal" id="wmShopModal"></div>
 </div>
 
-<!-- Visual 3D Real-Time Dress-Up & Roster Studio -->
+<!-- Visual 3D Console Fire Emblem Roster & Real-Time Dress-Up Sanctuary -->
 <div class="roster3d" id="roster3d">
+  <div class="r3-stage-host" id="r3StageHost"></div>
+  <div class="r3-vignette"></div>
   <div class="r3-top">
-    <b id="r3Title">霜鸦骑团 · 3D 军团整备与实时换装</b>
+    <div class="r3-brand">
+      <span class="r3-crest">❖</span>
+      <b id="r3Title">霜鸦骑团 · 军籍册与 3D 整备圣殿</b>
+    </div>
     <div class="r3-res" id="r3Res"></div>
     <button id="r3GoBtn" class="r3-go">整备完毕 · 出击 ▶</button>
   </div>
   <div class="r3-body">
     <div class="r3-left">
-      <div class="r3-stage-host" id="r3StageHost"></div>
       <div class="r3-cam-bar">
-        <button id="r3CamFull">全身展示</button>
-        <button id="r3CamClose">半身特写</button>
-        <button id="r3CamPose">✦ 挥舞动作</button>
-        <span class="r3-hint">拖拽 360° 旋转 · 滚轮缩放</span>
+        <button id="r3CamFull">全身</button>
+        <button id="r3CamClose">半身</button>
+        <button id="r3CamFace">面部与家徽</button>
+        <button id="r3CamGrip">握剑手部</button>
+        <button id="r3CamPose">✦ 武器挥舞</button>
+        <span class="r3-hint">左键 360° 旋转 · 滚轮自由缩放 · 右键调高度</span>
       </div>
       <div class="r3-hero-plate" id="r3HeroPlate"></div>
     </div>
     <div class="r3-right">
       <div class="r3-strip" id="r3RosterStrip"></div>
-      <div class="r3-stats" id="r3Stats"></div>
-      <div class="r3-tabs" id="r3Tabs"></div>
-      <div class="r3-msg" id="r3Msg"></div>
-      <div class="r3-tab-body" id="r3TabBody"></div>
+      <div class="r3-ledger">
+        <div class="r3-stats" id="r3Stats"></div>
+        <div class="r3-tabs" id="r3Tabs"></div>
+        <div class="r3-msg" id="r3Msg"></div>
+        <div class="r3-tab-body" id="r3TabBody"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -92,11 +100,11 @@
   <div class="turn">第 <b id="tn">1</b> 回合 · <span id="ph">我军</span> · <span id="dfn">普通</span></div>
   <div class="bar">
     <button id="bWorld" title="前往瓦尔德兰大陆 3D 大地图">大地图</button>
-    <button id="bDanger" title="显示全部敌军攻击范围 (D)">危险区域</button>
+    <button id="bDanger" title="显示全部敌军攻击范围 (G)">危险区域</button>
     <button id="bPulse" title="回溯上一个行动 (R)">时之沙 <span id="pc">6</span></button>
-    <button id="bEnd" title="结束我军回合 (E)">结束回合</button>
+    <button id="bEnd" title="结束我军回合 (F)">结束回合</button>
     <button id="bView" title="2D / 3D 切换 (V)">3D 视角</button>
-    <button id="bRot" title="旋转镜头 90° (C)">旋转镜头</button>
+    <button id="bRot" title="平滑重置 3D 战术视角 (C)">重置视角</button>
     <button id="bSpd" title="战斗动画速度">动画：标准</button>
     <button id="bSnd" title="音效开关">音效：开</button>
     <button id="bBgm" title="背景音乐开关">BGM：开</button>
@@ -142,7 +150,7 @@
         </div>
       </div>
     </div></div>
-    <div class="keys">点击 / 方向键选择 · 确认 Z / Enter · 取消 X / Esc / 右键 · 滚轮缩放 · 拖动平移 · C 旋转镜头 · V 切换 2D/3D · 点击敌军查看其范围</div>
+    <div class="keys">左键点击选格 · 左键拖拽 / WASD 平移地图 · 右键拖拽 / Q E 360° 自由旋转与俯仰 · 滚轮缩放 · C 重置视角 · 右键单击取消 · V 切换 2D/3D</div>
   </div>
   <aside class="side">
     <div class="card" id="info"><h3>单位情报</h3><p class="muted">将光标移到单位上查看能力值。</p></div>

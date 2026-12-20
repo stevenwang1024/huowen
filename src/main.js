@@ -41,7 +41,7 @@ import {
 } from './ui/worldmapUI.js';
 import { bindInput } from './ui/input.js';
 import { paintTerrain2D, draw2D, terrCanvas } from './render3d/renderer2d.js';
-import { HAS3D, G3, init3D, draw3D } from './render3d/renderer3d.js';
+import { HAS3D, G3, init3D, draw3D, resetCamera3D } from './render3d/renderer3d.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -161,7 +161,7 @@ $('bView').onclick = () => {
   setView();
 };
 $('bRot').onclick = () => {
-  if (ctxState.use3D && G3.ok) G3.yawT += Math.PI / 2;
+  if (ctxState.use3D && G3.ok) resetCamera3D();
 };
 setView();
 

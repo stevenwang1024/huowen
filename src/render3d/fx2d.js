@@ -74,18 +74,22 @@ export function shakeOff() {
   return [(Math.random() - 0.5) * 2 * a, (Math.random() - 0.5) * 2 * a];
 }
 
-function fillTiles(g, set, col, stroke) {
+function fillTiles(g, set, col, stroke, glow = null) {
+  g.save();
   g.fillStyle = col;
   g.strokeStyle = stroke;
-  g.lineWidth = 1.5;
+  g.lineWidth = 2;
+  if (glow) {
+    g.shadowColor = glow;
+    g.shadowBlur = 8;
+  }
   for (const k of set) {
     const x = KX(k) * TS;
     const y = KY(k) * TS;
-    g.beginPath();
-    g.roundRect(x + 2, y + 2, TS - 4, TS - 4, 5);
-    g.fill();
-    g.stroke();
+    g.fillRect(x + 1.5, y + 1.5, TS - 3, TS - 3);
+    g.strokeRect(x + 2, y + 2, TS - 4, TS - 4);
   }
+  g.restore();
 }
 
 export function drawOverlay(g) {
@@ -95,26 +99,49 @@ export function drawOverlay(g) {
     fillTiles(
       g,
       [...dangerSet()].filter((k) => ctxState.MAP[KY(k)][KX(k)] !== '#'),
-      'rgba(150,40,190,.24)',
-      'rgba(150,40,190,.65)'
+      'rgba(175,44,195,.26)',
+      'rgba(220,90,240,.68)'
     );
   }
   if (S.inspect) {
-    fillTiles(g, S.inspect.atk, 'rgba(214,70,60,.38)', 'rgba(214,70,60,.7)');
-    fillTiles(g, S.inspect.mv, 'rgba(60,120,220,.42)', 'rgba(60,120,220,.7)');
+    fillTiles(g, S.inspect.atk, 'rgba(225,58,52,.36)', 'rgba(255,100,90,.82)');
+    fillTiles(g, S.inspect.mv, 'rgba(56,120,238,.36)', 'rgba(116,178,255,.78)');
   }
-  if (S.atk) fillTiles(g, S.atk, 'rgba(214,70,60,.38)', 'rgba(214,70,60,.7)');
-  if (S.heal) fillTiles(g, S.heal, 'rgba(70,180,90,.4)', 'rgba(70,180,90,.7)');
-  if (S.reach) fillTiles(g, S.reachK, 'rgba(60,120,220,.44)', 'rgba(60,120,220,.75)');
+  // Fire Emblem Three Houses translucent sapphire move tiles + crisp crimson attack tiles
+  if (S.atk) fillTiles(g, S.atk, 'rgba(224,52,52,.36)', 'rgba(255,112,102,.84)');
+  if (S.heal) fillTiles(g, S.heal, 'rgba(64,198,108,.38)', 'rgba(138,242,168,.84)');
+  if (S.reach) fillTiles(g, S.reachK, 'rgba(52,108,238,.40)', 'rgba(138,188,255,.84)');
   if (S.targets) {
     const t = S.targets[S.ti];
-    if (t) fillTiles(g, [K(t.x, t.y)], 'rgba(255,90,70,.55)', '#fff');
+    if (t) fillTiles(g, [K(t.x, t.y)], 'rgba(255,82,66,.52)', '#fff5c8', 'rgba(255,120,80,.9)');
   }
+  // Fire Emblem Three Houses glowing golden 3D-feel path arrow + luminous destination tile
   if (S.path && S.path.length > 1) {
-    g.strokeStyle = 'rgba(255,236,170,.95)';
-    g.lineWidth = 7;
+    const dest = S.path[S.path.length - 1];
+    const prev = S.path[S.path.length - 2];
+    const pulse = 0.82 + 0.18 * Math.sin(ctxState.T * 6.5);
+
+    // Glowing golden border on destination tile
+    g.save();
+    g.fillStyle = `rgba(255,232,120,${0.26 * pulse})`;
+    g.strokeStyle = '#fff5b8';
+    g.lineWidth = 4.5;
+    g.shadowColor = '#ffd440';
+    g.shadowBlur = 14;
+    g.strokeRect(dest.x * TS + 3, dest.y * TS + 3, TS - 6, TS - 6);
+    g.fillRect(dest.x * TS + 3, dest.y * TS + 3, TS - 6, TS - 6);
+    g.restore();
+
+    // Glowing golden arrow body
+    g.save();
     g.lineCap = 'round';
     g.lineJoin = 'round';
+    g.shadowColor = 'rgba(255,212,48,0.95)';
+    g.shadowBlur = 14;
+
+    // Outer radiant gold halo
+    g.strokeStyle = `rgba(255,220,76,${0.78 * pulse})`;
+    g.lineWidth = 14;
     g.beginPath();
     S.path.forEach((p, i) => {
       const px = p.x * TS + 24;
@@ -122,22 +149,24 @@ export function drawOverlay(g) {
       i ? g.lineTo(px, py) : g.moveTo(px, py);
     });
     g.stroke();
-    g.strokeStyle = '#c39a4e';
-    g.lineWidth = 3;
+
+    // Bright pure yellow-white inner core
+    g.strokeStyle = '#fff8c8';
+    g.lineWidth = 6.5;
     g.stroke();
-    const a = S.path[S.path.length - 1];
-    const b = S.path[S.path.length - 2];
-    const ang = Math.atan2(a.y - b.y, a.x - b.x);
-    g.save();
-    g.translate(a.x * TS + 24, a.y * TS + 24);
+
+    // Crisp luminous golden arrowhead
+    const ang = Math.atan2(dest.y - prev.y, dest.x - prev.x);
+    g.translate(dest.x * TS + 24, dest.y * TS + 24);
     g.rotate(ang);
-    g.fillStyle = '#ffecaa';
-    g.strokeStyle = '#8a6a32';
-    g.lineWidth = 1.5;
+    g.fillStyle = '#fff6b8';
+    g.strokeStyle = '#d49a24';
+    g.lineWidth = 2;
     g.beginPath();
-    g.moveTo(10, 0);
-    g.lineTo(-4, -9);
-    g.lineTo(-4, 9);
+    g.moveTo(15, 0);
+    g.lineTo(-7, -13);
+    g.lineTo(-3, 0);
+    g.lineTo(-7, 13);
     g.closePath();
     g.fill();
     g.stroke();
@@ -145,14 +174,15 @@ export function drawOverlay(g) {
   }
   if (!S.over && S.phase === 'player') {
     const c = S.cur;
-    const p = (Math.sin(ctxState.T * 6) + 1) * 1.5;
+    const p = (Math.sin(ctxState.T * 6) + 1) * 1.4;
     const x = c.x * TS;
     const y = c.y * TS;
-    g.strokeStyle = '#ffe9a8';
-    g.lineWidth = 3;
-    g.shadowColor = '#0008';
-    g.shadowBlur = 4;
-    const L = 12;
+    g.save();
+    g.strokeStyle = '#fff3b0';
+    g.lineWidth = 3.2;
+    g.shadowColor = '#ffd24a';
+    g.shadowBlur = 10;
+    const L = 13;
     for (const [sx, sy] of [
       [0, 0],
       [1, 0],
@@ -169,7 +199,7 @@ export function drawOverlay(g) {
       g.lineTo(cx, cy + dy * L);
       g.stroke();
     }
-    g.shadowBlur = 0;
+    g.restore();
   }
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { THEME } from '../../data/constants.js';
 import { ctxState, inb, rng } from '../engine/state.js';
-import { H } from './terrain3d.js';
+import { H, OUTER_PAD } from './terrain3d.js';
 import { getPBRSet } from './pbrTextures.js';
 import {
   getAnimeToonRamp,
@@ -641,6 +641,110 @@ export function buildProps3D(scene, pickTargets) {
           g.add(fx.group);
           celFlames.push(fx);
         }
+      }
+    }
+  }
+
+  // === Seamless Outer Extended Natural Landscape (15-tile scenic cliff rim, distant pine woods, mountain spires & distant forts!) ===
+  {
+    const outerGrp = new THREE.Group();
+    scene.add(outerGrp);
+    const pad = OUTER_PAD;
+
+    // 1. Dramatic perimeter & distant alpine cliff crags framing North, West & East flanks (leaving southern view open!)
+    const cragCount = 46;
+    for (let i = 0; i < cragCount; i++) {
+      const side = i % 4;
+      let ox;
+      let oz;
+      if (side === 0) {
+        // North ridge wall (most majestic backdrop!)
+        ox = -pad + 2 + r() * (cols + pad * 2 - 4);
+        oz = -2.2 - r() * (pad - 3.5);
+      } else if (side === 1) {
+        // West highlands
+        ox = -2.4 - r() * (pad - 3.5);
+        oz = -4 + r() * (rows + 10);
+      } else if (side === 2) {
+        // East cliffs
+        ox = cols + 2.4 + r() * (pad - 3.5);
+        oz = -4 + r() * (rows + 10);
+      } else {
+        // Far southwest / southeast canyon cliff shoulders (keep direct south-center clear for camera!)
+        ox = r() < 0.5 ? -3 - r() * (pad - 4) : cols + 3 + r() * (pad - 4);
+        oz = rows + 2 + r() * (pad - 5);
+      }
+      // Don't drop rocks inside extended river channel
+      if (oz >= 0 && oz < rows) {
+        const tz = Math.max(0, Math.min(rows - 1, Math.floor(oz)));
+        const edgeCh = ox < 0 ? ctxState.MAP[tz][0] : ox >= cols ? ctxState.MAP[tz][cols - 1] : '.';
+        if (edgeCh === 'W' || edgeCh === 'B') continue;
+      }
+
+      const gy = H(ox, oz);
+      const distOut = Math.hypot(
+        ox < 0 ? -ox : ox > cols ? ox - cols : 0,
+        oz < 0 ? -oz : oz > rows ? oz - rows : 0
+      );
+      const scaleH = 1.4 + distOut * 0.28 + r() * 1.6;
+      const scaleR = 1.15 + distOut * 0.14 + r() * 0.9;
+      const cragGeo = buildCragPeakGeo(scaleR, scaleH, 6, 4, r, themeKey);
+      const crag = new THREE.Mesh(cragGeo, mountainMat);
+      crag.position.set(ox, gy - 0.35, oz);
+      crag.rotation.y = r() * Math.PI * 2;
+      crag.scale.set(1.0 + r() * 0.5, 1, 0.85 + r() * 0.5);
+      crag.receiveShadow = true;
+      outerGrp.add(crag);
+    }
+
+    // 2. Distant cel-shaded pine forest groves dotting the outer rolling hillsides (adds lush Fire Emblem depth!)
+    if (themeKey !== 'desert') {
+      const outerTrees = hasAnimePropGlb('prop_pine_tree') ? 48 : 32;
+      for (let i = 0; i < outerTrees; i++) {
+        const side = i % 3;
+        let ox;
+        let oz;
+        if (side === 0) {
+          ox = -8 + r() * (cols + 16);
+          oz = -1.2 - r() * 8.5;
+        } else if (side === 1) {
+          ox = -1.2 - r() * 8.5;
+          oz = -2 + r() * (rows + 5);
+        } else {
+          ox = cols + 1.2 + r() * 8.5;
+          oz = -2 + r() * (rows + 5);
+        }
+        if (oz >= 0 && oz < rows) {
+          const tz = Math.max(0, Math.min(rows - 1, Math.floor(oz)));
+          const edgeCh = ox < 0 ? ctxState.MAP[tz][0] : ox >= cols ? ctxState.MAP[tz][cols - 1] : '.';
+          if (edgeCh === 'W' || edgeCh === 'B') continue;
+        }
+        const gy = H(ox, oz);
+        if (gy < -0.15) continue;
+        const thH = 1.15 + r() * 0.85;
+        if (hasAnimePropGlb('prop_pine_tree')) {
+          mountGlbProp(
+            outerGrp,
+            'prop_pine_tree',
+            thH,
+            [ox, gy - 0.05, oz],
+            r() * Math.PI * 2,
+            themeKey === 'snow' ? { tint: '#d8f0ff', tintMix: 0.44, outlineFactor: 0.001 } : { outlineFactor: 0.001 }
+          );
+        }
+      }
+    }
+
+    // 3. Distant horizon fortress / ancient watchtower silhouettes perched on outer cliffs!
+    const landmarks = [
+      [-6.5, -5.8, 'prop_watchtower', 3.4, 0.4],
+      [cols + 6.2, -5.2, 'prop_castle_keep', 4.6, -0.35],
+      [cols * 0.48, -9.8, 'prop_watchtower', 3.8, 0.1],
+    ];
+    for (const [lx, lz, pid, lh, rot] of landmarks) {
+      if (hasAnimePropGlb(pid)) {
+        const ly = H(lx, lz);
+        mountGlbProp(outerGrp, pid, lh, [lx, ly - 0.15, lz], rot, { outlineFactor: 0.0009 });
       }
     }
   }
