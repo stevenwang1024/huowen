@@ -155,6 +155,17 @@
       "riggingPollUrl": "/openapi/v2/tasks/01a29574-b7c1-7043-8388-cad13429f6c8",
       "output": "public/assets/models/units/freya.glb",
       "bytes": 4923996
+    },
+    "serena_promoted": {
+      "unitId": "serena_promoted",
+      "status": "completed",
+      "imageTo3dTaskId": "01a29617-d167-715b-9ecb-f27efce9fa34",
+      "imageTo3dPollUrl": "/openapi/v2/tasks/01a29617-d167-715b-9ecb-f27efce9fa34",
+      "updatedAt": "2026-12-21T00:56:00.537Z",
+      "riggingTaskId": "01a29618-e7ae-713a-a38c-ddf02d184e33",
+      "riggingPollUrl": "/openapi/v2/tasks/01a29618-e7ae-713a-a38c-ddf02d184e33",
+      "output": "public/assets/models/units/serena_promoted.glb",
+      "bytes": 5391668
     }
   }
 }

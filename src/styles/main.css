@@ -179,13 +179,37 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
 .end{position:absolute;inset:0;display:none;place-items:center;z-index:11;background:#000b;text-align:center}
 .end h2{font:900 clamp(36px,8vw,64px) "Noto Serif SC",serif;margin:0;color:var(--gold2);letter-spacing:.2em}
 .end p{color:var(--paper)}
-.title{position:absolute;inset:0;z-index:12;display:grid;place-items:end center;background:#1d2624 center/cover no-repeat;padding:0 0 7%}
-.title::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0000 35%,#0b100fcc 85%)}
-.title>div{position:relative;text-align:center}
-.title h2{font:900 clamp(40px,9vw,84px)/1 "Noto Serif SC",serif;margin:0;color:#fff4d6;letter-spacing:.12em;text-shadow:0 4px 18px #000,0 0 30px #c39a4e80}
-.title p{margin:8px 0 18px;font:600 clamp(15px,2.4vw,20px) "Noto Serif SC",serif;color:#e6c784;letter-spacing:.3em;text-shadow:0 2px 8px #000}
-.title button{font-size:18px;padding:12px 34px}
-.title .ld{font-size:14px;color:#cdbf9f;margin-top:10px;min-height:1.5em}
+/* === Fire Emblem: Fortune's Weave Epic Full-Screen Box-Art Landing Page (.title) === */
+.title{position:fixed;inset:0;z-index:20;display:grid;place-items:end center;background:#0c0f16;overflow:hidden;padding:0 16px clamp(16px,2.8vh,34px)}
+.title-art{position:absolute;inset:-2.5%;background:#0c0f16 center 34%/cover no-repeat;animation:titleBreathe 28s ease-in-out infinite alternate;will-change:transform;z-index:0}
+@keyframes titleBreathe{0%{transform:scale(1)}100%{transform:scale(1.045) translateY(-0.6%)}}
+.title-fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+/* Feather-soft bottom mist scrim ONLY in lower 38% — zero darkening over the 6 heroes' faces! */
+.title-vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 68% 36% at 50% 96%,rgba(8,10,18,.84) 0%,rgba(10,12,20,.48) 54%,transparent 100%),linear-gradient(180deg,transparent 0%,transparent 62%,rgba(8,10,18,.58) 84%,rgba(6,8,14,.88) 100%)}
+.title-hero-dock{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;width:min(820px,96vw);gap:9px}
+.title-emblem{display:flex;flex-direction:column;align-items:center;gap:3px}
+.title-rule{display:flex;align-items:center;gap:12px;width:min(420px,80vw);opacity:.9}
+.title-rule i{flex:1;height:1px;background:linear-gradient(90deg,transparent,#e9c97b,transparent)}
+.title-rule span{font:700 10.5px "Noto Serif SC",serif;color:#f4dfa0;letter-spacing:.26em;text-shadow:0 2px 8px rgba(0,0,0,.9);white-space:nowrap}
+.title-logo{position:relative;margin:0;font:900 clamp(44px,6.2vw,76px)/1.04 "Noto Serif SC",serif;letter-spacing:.18em;padding-left:.18em;background:linear-gradient(180deg,#fffbe8 0%,#f7df98 38%,#d5a346 72%,#9b6d20 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(48,28,6,.95)) drop-shadow(0 6px 18px rgba(0,0,0,.92)) drop-shadow(0 0 28px rgba(235,186,84,.48))}
+.title-sub{font:700 clamp(11px,1.25vw,14px)/1.2 "Noto Serif SC",serif;color:#f6e2ab;letter-spacing:.38em;padding-left:.38em;text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 14px rgba(235,190,90,.42)}
+.title-actions{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:4px}
+.title-cta{min-height:42px;padding:8px 26px;font:900 15.5px "Noto Serif SC",serif;letter-spacing:.12em;border-radius:2px;transition:transform .16s ease,filter .16s ease,box-shadow .16s ease}
+.title-cta:hover:not(:disabled){transform:translateY(-1px);filter:brightness(1.08)}
+.title-cta.pri{background:linear-gradient(180deg,#fbe8ad 0%,#d7a748 56%,#b17f26 100%);color:#221304;border:1.5px solid #fff2c4;box-shadow:0 6px 22px rgba(0,0,0,.68),0 0 20px rgba(235,192,92,.35),inset 0 1px 0 rgba(255,255,255,.75)}
+.title-cta.sec{background:linear-gradient(180deg,rgba(24,36,64,.88),rgba(14,21,38,.92));color:#f8edd2;border:1.5px solid rgba(230,196,112,.82);box-shadow:0 6px 20px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,238,186,.22);backdrop-filter:blur(6px)}
+.title-cta.sub{min-height:40px;padding:7px 16px;font:700 13px "Noto Serif SC",serif;background:rgba(14,18,30,.72);color:#e9d9b2;border:1px solid rgba(214,178,98,.58);box-shadow:0 4px 14px rgba(0,0,0,.5);backdrop-filter:blur(5px)}
+.title-micro-bar{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;padding:5px 14px;background:rgba(12,15,24,.56);border:1px solid rgba(214,178,98,.38);border-radius:999px;backdrop-filter:blur(6px);box-shadow:0 4px 16px rgba(0,0,0,.45)}
+.tm-lbl{font:700 11.5px "Noto Serif SC",serif;color:#d9c89e;letter-spacing:.08em}
+.tm-sep{font-size:9px;color:#d6b05c;opacity:.75;margin:0 2px}
+.pick.micro{display:inline-flex;gap:4px;margin:0;max-width:none}
+.pick.micro button{min-height:26px;padding:2px 11px;font:700 12px "Noto Serif SC",serif;background:rgba(255,246,220,.08);color:#e6d9ba;border:1px solid rgba(214,178,98,.38);border-radius:999px;box-shadow:none}
+.pick.micro button.sel{background:linear-gradient(180deg,#f5de9c,#c79538);color:#231404;border-color:#fff0be}
+.title-ch-pop{position:relative;display:none;max-width:min(760px,94vw);padding:8px 10px;background:rgba(14,18,30,.92);border:1.5px solid #d6b25e;border-radius:3px;box-shadow:0 12px 32px rgba(0,0,0,.75);backdrop-filter:blur(8px)}
+.title-ch-pop.open{display:block}
+.title-ch-pop .pick.ch{margin:0;max-width:none}
+.title .ld{font:600 12px "Noto Serif SC",serif;color:#dccba4;margin:0;min-height:1.1em;text-shadow:0 1px 6px #000}
+.title .ld:empty{display:none}
 .cb .r{display:flex;gap:10px;align-items:center}.cb .r>div{flex:1}
 .cb canvas{width:64px;height:80px;flex:none;border-radius:8px;background:linear-gradient(#dfe8f3,#9fb4d4)}
 .cb .e canvas{background:linear-gradient(#f1dcd4,#c79a90)}
@@ -276,7 +300,7 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
 .camp .row.bk{grid-template-columns:repeat(2,minmax(0,1fr))}
 .camp .row button{flex:1 1 calc(50% - 5px)}
 }
-/* === Fire Emblem: Three Houses Steady 3D Cutscene Stage (.vn — matching 3:13 PM ref!) === */
+/* === Pure 2D Anime Movie Visual Novel Cutscene Stage (.vn — Nano Painted Backdrop + 6-Expression 2D Busts) === */
 .vn{position:fixed;inset:0;z-index:80;display:none;background:#080a10;overflow:hidden;cursor:pointer;user-select:none;-webkit-user-select:none;transition:opacity .42s}
 .vn.vn-shaking{animation:vnShake .38s ease-out}
 @keyframes vnShake{
@@ -285,24 +309,43 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
   45%{transform:translate(calc(var(--vn-shake,8px)*-0.8),calc(var(--vn-shake,8px)*0.4))}
   70%{transform:translate(calc(var(--vn-shake,8px)*0.5),calc(var(--vn-shake,8px)*-0.3))}
 }
-.vn-stage3d{position:absolute;inset:0;z-index:0}
-.vn .bg{position:absolute;inset:-4%;background:#0b0f16 center/cover no-repeat;transition:opacity .35s;animation:kb 40s ease-in-out infinite alternate;opacity:0;pointer-events:none}
+.vn .bg{position:absolute;inset:-2.5%;z-index:0;background:#0b0f16 center/cover no-repeat;transition:opacity .32s ease;animation:kb 44s ease-in-out infinite alternate;opacity:1;pointer-events:none}
+.vn-fx-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
 .vn .cg{position:absolute;inset:-2%;background:#000 center/cover no-repeat;opacity:0;pointer-events:none;transition:opacity .48s;z-index:2;animation:kb 28s ease-in-out infinite alternate}
 .vn .cg.show{opacity:1}
-/* Classical ornate crimson-gold woven decorative edge trim bands (matching 3:13 PM FE3H ref!) */
-.vn-trim{position:absolute;left:0;right:0;height:26px;z-index:3;pointer-events:none;background:repeating-linear-gradient(135deg,#662022 0 14px,#4a1518 14px 28px),linear-gradient(180deg,#52181c,#2d0d10)}
+/* Classical ornate crimson-gold woven decorative edge trim bands (matching FE3H ref!) */
+.vn-trim{position:absolute;left:0;right:0;height:24px;z-index:5;pointer-events:none;background:repeating-linear-gradient(135deg,#662022 0 14px,#4a1518 14px 28px),linear-gradient(180deg,#52181c,#2d0d10)}
 .vn-trim.top{top:0;border-bottom:2.5px solid #d7be84;box-shadow:0 4px 14px rgba(0,0,0,.65)}
 .vn-trim.bot{bottom:0;border-top:2.5px solid #d7be84;box-shadow:0 -4px 14px rgba(0,0,0,.65)}
 .vn .flash{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:7}
 .vn .flash.go{animation:vnFlashAnim .42s ease-out forwards}
 @keyframes vnFlashAnim{0%{opacity:1}100%{opacity:0}}
-@keyframes kb{from{transform:scale(1)}to{transform:scale(1.06) translate(-1%,-0.8%)}}
-.vn .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,10,16,.18) 0%,transparent 22%,transparent 65%,rgba(8,10,16,.58) 100%);z-index:2;pointer-events:none}
-.vn-cinematic-dock{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:30px;width:min(1140px,94vw);display:flex;align-items:flex-end;position:absolute}
-.vn .box{position:relative;flex:1;min-height:clamp(108px,15vh,148px);box-sizing:border-box;background:linear-gradient(180deg,rgba(251,245,230,.95),rgba(235,223,195,.96));border:2px solid #b59452;border-radius:3px;padding:24px 245px 22px 34px;color:#2c2218;font:600 clamp(16px,1.9vw,21px)/1.72 "Noto Serif SC","Noto Sans SC",serif;box-shadow:0 14px 36px rgba(0,0,0,.62),inset 0 0 0 2px rgba(255,252,242,.7),inset 0 0 0 3px rgba(176,144,76,.48);transition:opacity .28s}
-.vn .box::before{content:"❖";position:absolute;left:12px;top:50%;transform:translateY(-50%);font-size:18px;color:#9e7d3c;opacity:.75}
-.vn .box::after{content:"»";position:absolute;right:248px;bottom:10px;font-size:18px;font-weight:900;color:#7a569e;animation:blink 1s infinite}
-.vn .nm-row{position:absolute;top:-22px;left:22px;display:flex;align-items:center;gap:8px}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.055) translate(-0.8%,-0.6%)}}
+.vn .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,10,16,.14) 0%,transparent 22%,transparent 62%,rgba(8,10,16,.56) 100%);z-index:2;pointer-events:none}
+
+/* Spacious Left & Right 6-Expression Transparent 2D Character Busts anchored smoothly above dialogue bar! */
+.vn-actors-2d{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.vn-slot{position:absolute;bottom:clamp(146px,18vh,184px);width:clamp(310px,31vw,460px);aspect-ratio:512/640;opacity:0;transform:translateY(22px) scale(.96);transition:opacity .32s ease,transform .32s cubic-bezier(.2,.85,.25,1),filter .3s ease;filter:drop-shadow(0 12px 26px rgba(0,0,0,.68))}
+.vn-slot.left{left:clamp(4%,9vw,13%)}
+.vn-slot.right{right:clamp(4%,9vw,13%)}
+.vn-slot.show{opacity:1;transform:translateY(0) scale(1)}
+.vn-slot.active{opacity:1;transform:translateY(-6px) scale(1.035);filter:brightness(1.04) drop-shadow(0 16px 32px rgba(0,0,0,.76));z-index:2}
+.vn-slot.dim{opacity:.9;transform:translateY(4px) scale(.97);filter:brightness(.68) saturate(.88) drop-shadow(0 10px 22px rgba(0,0,0,.62));z-index:1}
+.vn-slot canvas{width:100%;height:100%;display:block;animation:vnBreath 4.2s ease-in-out infinite alternate}
+.vn-slot.right canvas{animation-delay:-1.9s}
+@keyframes vnBreath{0%{transform:translateY(0)}100%{transform:translateY(-5px)}}
+.vn-slot.expr-hop canvas{animation:vnExprHop .32s ease-out}
+.vn-slot.expr-tremble canvas{animation:vnExprTremble .32s ease-out}
+.vn-slot.expr-swap canvas{animation:vnExprSwap .24s ease-out}
+@keyframes vnExprHop{0%{transform:translateY(0)}45%{transform:translateY(-14px)}100%{transform:translateY(0)}}
+@keyframes vnExprTremble{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}55%{transform:translateX(8px)}80%{transform:translateX(-4px)}}
+@keyframes vnExprSwap{0%{opacity:.72}100%{opacity:1}}
+
+.vn-cinematic-dock{position:absolute;z-index:4;left:50%;transform:translateX(-50%);bottom:30px;width:min(1060px,92vw);display:flex;align-items:flex-end}
+.vn .box{position:relative;flex:1;min-height:clamp(112px,14.5vh,148px);box-sizing:border-box;background:linear-gradient(180deg,rgba(251,245,230,.95),rgba(235,223,195,.96));border:2px solid #b59452;border-radius:3px;padding:24px 48px 22px 42px;color:#2c2218;font:600 clamp(17px,1.95vw,21px)/1.72 "Noto Serif SC","Noto Sans SC",serif;box-shadow:0 14px 36px rgba(0,0,0,.62),inset 0 0 0 2px rgba(255,252,242,.72),inset 0 0 0 3px rgba(176,144,76,.48);transition:opacity .28s}
+.vn .box::before{content:"❖";position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:18px;color:#9e7d3c;opacity:.75}
+.vn .box::after{content:"»";position:absolute;right:20px;bottom:10px;font-size:19px;font-weight:900;color:#7a569e;animation:blink 1s infinite}
+.vn .nm-row{position:absolute;top:-22px;left:24px;display:flex;align-items:center;gap:8px}
 .vn .nm{background:linear-gradient(90deg,#392e4e,#52446e 50%,#392e4e);color:#fff7e4;border:1.5px solid #d9bf82;font:900 clamp(15px,1.8vw,19px) "Noto Serif SC",serif;padding:4px 28px;border-radius:2px;box-shadow:0 4px 12px rgba(0,0,0,.55);letter-spacing:.12em}
 .vn .nm:empty{display:none}
 .vn .expr-badge{font:700 12px "Noto Serif SC",serif;padding:3px 10px;border-radius:2px;background:#2e2438;border:1px solid #d7be84;color:#ffe6a0;letter-spacing:.06em}
@@ -314,27 +357,14 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
 .vn .expr-badge[data-expr="hurt"]{background:#521830e6;border-color:#f078a8;color:#ffd6e8}
 .vn .box.nar{background:linear-gradient(180deg,rgba(24,22,32,.92),rgba(14,14,22,.94));border-color:#c9a65a;text-align:center;color:#f2e7ce;padding:24px 36px}
 .vn .box.nar::before,.vn .box.nar::after{display:none}
-/* Bottom-Right Large Crisp Multi-Expression Bust Portrait (FE3H signature overlapping bust!) */
-.vn-inset-wrap{position:absolute;right:12px;bottom:-10px;width:clamp(200px,21vw,285px);aspect-ratio:420/516;z-index:6;pointer-events:none;opacity:0;transform:translateY(14px) scale(.95);transition:opacity .26s,transform .26s;display:none}
-.vn-inset-wrap.show{display:block;opacity:1;transform:none}
-.vn-bust-frame{position:relative;width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center}
-.vn-bust-frame::before{content:"";position:absolute;left:50%;bottom:12%;width:72%;aspect-ratio:1;transform:translateX(-50%) rotate(45deg);background:linear-gradient(135deg,rgba(44,38,62,.86),rgba(22,20,34,.92));border:2.5px solid #d9be82;box-shadow:0 12px 30px rgba(0,0,0,.68),inset 0 0 0 3px rgba(255,244,214,.2);z-index:0}
-.vn-inset-wrap canvas{position:relative;z-index:1;width:100%;height:100%;display:block;filter:drop-shadow(0 8px 18px rgba(0,0,0,.72))}
-.vn-inset-wrap.expr-hop{animation:vnExprHop .28s ease-out}
-.vn-inset-wrap.expr-tremble{animation:vnExprTremble .3s ease-out}
-.vn-inset-wrap.expr-swap{animation:vnExprSwap .22s ease-out}
-@keyframes vnExprHop{0%{transform:translateY(0)}45%{transform:translateY(-8px)}100%{transform:translateY(0)}}
-@keyframes vnExprTremble{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}55%{transform:translateX(5px)}80%{transform:translateX(-2px)}}
-@keyframes vnExprSwap{0%{opacity:.72}100%{opacity:1}}
-.vn .card{position:absolute;inset:0;z-index:5;display:grid;place-items:center;background:#000;opacity:0;transition:opacity .5s;pointer-events:none;text-align:center}
+.vn .card{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:#000;opacity:0;transition:opacity .5s;pointer-events:none;text-align:center}
 .vn .card h3{margin:0;font:900 clamp(20px,3.4vw,30px) "Noto Serif SC",serif;color:#c39a4e;letter-spacing:.5em}
 .vn .card p{margin:12px 0 0;font:900 clamp(30px,6.4vw,60px) "Noto Serif SC",serif;color:#fff4d6;letter-spacing:.25em;text-shadow:0 0 30px #c39a4e90}
 .vn .ctl{position:absolute;top:34px;right:18px;display:flex;gap:8px;z-index:6}
 .vn .ctl button{min-height:32px;padding:4px 14px;font:700 13px "Noto Serif SC",serif;background:rgba(20,18,28,.85);color:#f4ecd8;border:1px solid #d7be84;border-radius:2px;box-shadow:none}
 .vn .ctl button.on{background:#d7be84;color:#1d1406}
 
-.title-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-#bTitleWorld{background:linear-gradient(#263854,#162336);color:#f4e6c2;border:1.5px solid #d4af62;box-shadow:0 3px 14px #0008}
+/* Legacy title-btns override removed — styled via .title-actions / .title-cta */
 
 /* === 2K Hand-Painted 2.5D Interactive Valdland Continent World Map (.worldmap + .wm2-*) === */
 .worldmap{position:fixed;inset:0;z-index:65;display:none;flex-direction:column;background:#101a26;color:var(--paper);overflow:hidden}
@@ -440,108 +470,133 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
 .shop-act button.sell{background:#242b38;color:#dbe2ea;border-color:#5a687a;flex:0 0 auto}
 .shop-done{font-size:12px;color:#82e69c;font-weight:700}
 
-/* === Classical Console Fire Emblem 3D Roster & Dress-Up Sanctuary (.roster3d) === */
-.roster3d{position:fixed;inset:0;z-index:75;display:none;flex-direction:column;background:#1a1512;color:#2b2116;overflow:hidden;font-family:"Noto Serif SC","Noto Sans SC",serif}
-.r3-stage-host{position:absolute;inset:0;z-index:0;cursor:grab}
-.r3-stage-host:active{cursor:grabbing}
-.r3-vignette{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at 32% 50%,transparent 35%,rgba(14,12,10,.42) 100%),linear-gradient(90deg,transparent 42%,rgba(14,15,24,.56) 62%,rgba(12,14,22,.82) 100%)}
-
-.r3-top{position:relative;z-index:3;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 20px;background:linear-gradient(180deg,rgba(18,24,40,.94),rgba(16,20,34,.84));border-bottom:2px solid #c9a554;box-shadow:0 6px 22px rgba(0,0,0,.55)}
-.r3-top::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:1px;background:rgba(255,232,168,.3)}
-.r3-brand{display:flex;align-items:center;gap:10px}
-.r3-crest{color:#f0cf7b;font-size:18px;text-shadow:0 0 10px rgba(240,207,123,.6)}
-.r3-top b{font:900 19px "Noto Serif SC",serif;color:#fff2ce;letter-spacing:.12em;text-shadow:0 2px 6px rgba(0,0,0,.8)}
+/* === Fire Emblem: Three Houses 3-Column Classical Parchment Roster & 3D Sanctuary (.roster3d) === */
+.roster3d{position:fixed;inset:0;z-index:75;display:none;flex-direction:column;background:#1b1612;color:#2b2116;overflow:hidden;font-family:"Noto Serif SC","Noto Sans SC",serif}
+.r3-top{position:relative;z-index:3;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 18px;background:linear-gradient(180deg,rgba(26,22,38,.96),rgba(18,16,28,.9));border-bottom:2px solid #c9a554;box-shadow:0 6px 20px rgba(0,0,0,.55)}
+.r3-ribbon-tag{display:flex;align-items:center;gap:9px;padding:3px 16px 3px 12px;background:linear-gradient(90deg,#3d2b54,#261b38);border:1.5px solid #d8b86a;border-radius:2px}
+.r3-crest{color:#f0cf7b;font-size:16px}
+.r3-top b{font:900 18px "Noto Serif SC",serif;color:#fff4d4;letter-spacing:.12em}
 .r3-res{display:flex;gap:8px;margin-left:auto}
-.r3-go{min-height:38px;padding:6px 22px;font:900 15px "Noto Serif SC",serif;letter-spacing:.1em;background:linear-gradient(180deg,#f5de9c,#c7973c);color:#251605;border:1.5px solid #ffebb0;border-radius:3px;box-shadow:0 3px 12px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.7)}
+.r3-go{min-height:36px;padding:5px 20px;font:900 14.5px "Noto Serif SC",serif;letter-spacing:.1em;background:linear-gradient(180deg,#f5de9c,#c7973c);color:#251605;border:1.5px solid #ffebb0;border-radius:2px;box-shadow:0 3px 10px rgba(0,0,0,.5)}
 
-.r3-body{position:relative;z-index:2;flex:1;display:grid;grid-template-columns:56% 44%;min-height:0}
-.r3-left{position:relative;overflow:hidden;background:#1b1612;border-right:2px solid #c9a554}
-.r3-left .r3-stage-host{position:absolute;inset:0;z-index:0;cursor:grab}
-.r3-left .r3-stage-host:active{cursor:grabbing}
-.r3-cam-bar{position:absolute;top:14px;left:18px;right:18px;z-index:3;display:flex;align-items:center;pointer-events:none}
-.r3-hint{margin-left:auto;font:600 11.5px "Noto Sans SC",sans-serif;color:#ede2c8;background:rgba(16,18,28,.66);border:1px solid rgba(207,169,88,.45);padding:4px 12px;border-radius:2px;backdrop-filter:blur(4px)}
+/* Exact 3-Column FE3H Layout: Left Parchment Equipment (318px) | Center 3D Stage (1fr) | Right 2-Col Ally Roster (392px) */
+.r3-body.fe3h-3col{position:relative;z-index:2;flex:1;display:grid;grid-template-columns:318px minmax(0,1fr) 392px;min-height:0;background:#1b1612}
 
-.r3-hero-plate{position:absolute;left:20px;bottom:20px;z-index:3;background:linear-gradient(135deg,rgba(22,29,48,.92),rgba(14,18,32,.95));border:1.5px solid #d4af5c;border-radius:2px;padding:12px 18px;backdrop-filter:blur(8px);min-width:276px;box-shadow:0 12px 32px rgba(0,0,0,.62),inset 0 0 0 1px rgba(255,235,176,.22)}
-.r3-hero-plate::before,.r3-hero-plate::after{content:"◆";position:absolute;font-size:10px;color:#e6c470}
-.r3-hero-plate::before{top:4px;left:6px}
-.r3-hero-plate::after{bottom:4px;right:6px}
-.r3-hp-name{font:900 25px "Noto Serif SC",serif;color:#fff6dc;display:flex;align-items:baseline;gap:10px;letter-spacing:.08em}
-.r3-lv{font:700 13px "Noto Serif SC",serif;color:#261704;background:linear-gradient(#f5de9a,#c9993c);padding:2px 9px;border-radius:2px;border:1px solid #ffebb2}
-.r3-hp-sub{font:600 13px "Noto Serif SC",serif;color:#d6ccb0;margin:3px 0 8px;letter-spacing:.05em}
-.r3-hp-chips{display:flex;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#f6ead0}
-.r3-hp-chips span{display:inline-flex;align-items:center;gap:5px;background:rgba(255,244,214,.09);border:1px solid rgba(212,175,92,.5);padding:3px 9px;border-radius:2px}
-.r3-out-chip{color:#ffd984!important;border-color:rgba(235,196,100,.65)!important}
+/* LEFT COLUMN: FE3H Unit Head Card + Dark [E] Bar + Vertical Selectable Weapon List */
+.r3-col-left{display:flex;flex-direction:column;gap:8px;padding:12px 12px 10px 14px;background:linear-gradient(180deg,rgba(22,19,28,.88),rgba(16,14,22,.92));border-right:1.5px solid rgba(201,165,84,.45);min-height:0}
+.r3-unit-head{flex:none;background:linear-gradient(180deg,#f6eedb,#e8dbc0);border:2px solid #b5924a;box-shadow:0 8px 22px rgba(0,0,0,.52),inset 0 0 0 1px #fffaf0}
+.r3-uh-bar{display:flex;align-items:center;justify-content:space-between;padding:4px 12px;background:linear-gradient(90deg,#1f3768,#305294 52%,#1f3768);border-bottom:1.5px solid #dfbe70;color:#fff7e2;font:900 17px "Noto Serif SC",serif;letter-spacing:.12em}
+.r3-uh-bar small{font:700 11px "Noto Serif SC",serif;color:#ffe082;letter-spacing:.04em}
+.r3-uh-body{display:flex;align-items:center;justify-content:space-between;padding:7px 10px 7px 12px;gap:8px}
+.r3-uh-info{display:flex;flex-direction:column;gap:5px}
+.r3-uh-row{display:flex;align-items:baseline;gap:6px;color:#2b2014;font-variant-numeric:tabular-nums}
+.r3-uh-row i{font-style:normal;font:700 12px "Noto Serif SC",serif;color:#6c573c}
+.r3-uh-row .hp-lbl{margin-left:8px}
+.r3-uh-row b{font:900 17px "Noto Serif SC",serif;color:#23180c}
+.r3-uh-cls{display:flex;align-items:center;gap:6px;font:700 13px "Noto Serif SC",serif;color:#4a3922}
+.r3-uh-por{width:64px;height:64px;flex:none;border:1.5px solid #9e7d3c;background:#1e2638;overflow:hidden;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.r3-uh-por canvas{width:100%;height:100%;display:block}
 
-.r3-right{display:flex;flex-direction:column;min-height:0;padding:12px 16px 14px;gap:10px;background:linear-gradient(180deg,#161d30,#101524)}
+.r3-parch-box{flex:1;min-height:0;display:flex;flex-direction:column;gap:7px;padding:9px;background:linear-gradient(180deg,#f5ecda,#e7d8b8);border:2px solid #b5924a;box-shadow:0 12px 28px rgba(0,0,0,.55),inset 0 0 0 2px #f9f2e2,inset 0 0 0 3px rgba(176,142,72,.45)}
+.r3-eq-banner{flex:none;display:flex;align-items:center;gap:7px;padding:7px 10px;background:linear-gradient(90deg,#2e2824,#403830 60%,#2c2622);border:1.5px solid #d4b260;color:#fff7e4;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.r3-e-badge{width:20px;height:20px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#c9342e,#8f1e1a);border:1px solid #ffd4a8;color:#fff;font:900 12px "Noto Sans SC",sans-serif;transform:rotate(45deg);margin-right:2px}
+.r3-e-badge{transform:none;border-radius:2px}
+.r3-eq-name{font:900 14.5px "Noto Serif SC",serif;color:#fff8e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r3-eq-name em{font-style:normal;color:#82d4ff}
+.r3-eq-val{margin-left:auto;font:700 12.5px "Noto Serif SC",serif;color:#f5dc96;white-space:nowrap;font-variant-numeric:tabular-nums}
 
-/* Diamond Portrait Medallion Strip (FE: Three Houses style — face 100% centered, independent outer weapon badge!) */
-.r3-strip{display:flex;gap:8px;overflow-x:auto;padding:8px 8px 6px;flex:none;background:linear-gradient(180deg,rgba(20,27,46,.92),rgba(14,18,32,.96));border:1.5px solid #c9a554;box-shadow:0 8px 24px rgba(0,0,0,.55)}
-.r3-av{flex:none;width:72px;min-height:0;padding:4px 2px 3px;display:flex;flex-direction:column;align-items:center;gap:5px;background:transparent;color:#ded4bc;border:1px solid transparent;border-radius:2px;box-shadow:none;font-size:12px}
-.r3-av:hover{background:rgba(235,198,108,.12);border-color:rgba(235,198,108,.4)}
-.r3-dia-wrap{position:relative;width:54px;height:54px;display:grid;place-items:center;margin-top:2px}
-.r3-dia{position:relative;width:42px;height:42px;transform:rotate(45deg);overflow:hidden;border:2px solid #9e834a;background:#1c2538;box-shadow:0 4px 10px rgba(0,0,0,.6)}
-.r3-dia canvas{position:absolute;left:50%;top:50%;width:142%;height:142%;transform:translate(-50%,-50%) rotate(-45deg);display:block}
-.r3-av-wp{position:absolute;top:-3px;left:-3px;z-index:2;pointer-events:none;font-style:normal;width:17px;height:17px;display:grid;place-items:center;font:700 10px "Noto Sans SC",sans-serif;color:#fff;border:1px solid #f2d58a;box-shadow:0 2px 6px rgba(0,0,0,.78)}
-.r3-av span{font:700 12px "Noto Serif SC",serif;white-space:nowrap;color:#f0e5c8}.r3-av span b{color:#ffe078;margin-left:2px}
-.r3-av small{font:600 10.5px "Noto Serif SC",serif;color:#b8ae94;margin-top:-4px}
-.r3-av.sel{background:linear-gradient(180deg,rgba(208,164,70,.24),rgba(130,96,34,.18));border-color:#f2d27e}
-.r3-av.sel .r3-dia{border-color:#ffe48e;box-shadow:0 0 0 2px #2b549c,0 0 14px rgba(255,220,112,.55)}
+.r3-list-sec{font:700 11.5px "Noto Serif SC",serif;color:#6c5534;padding:4px 2px 2px;border-bottom:1px solid rgba(154,122,64,.42);letter-spacing:.06em}
+.r3-wp-row{display:flex;align-items:center;gap:4px;margin-top:4px;border-bottom:1px dotted rgba(128,104,64,.5);padding-bottom:3px;border-radius:2px}
+.r3-wp-row.cur{background:linear-gradient(90deg,rgba(148,96,214,.22),rgba(116,74,186,.12));box-shadow:inset 0 0 0 1px rgba(132,82,204,.55)}
+.r3-wp-row.eq .r3-wp-nm{color:#1b4588;font-weight:900}
+.r3-wp-main{flex:1;min-height:33px;padding:4px 7px;display:flex;align-items:center;gap:7px;background:rgba(255,252,244,.52);color:#2a2015;border:1px solid rgba(180,148,88,.45);border-radius:2px;box-shadow:none;text-align:left;font:700 13.5px "Noto Serif SC",serif}
+.r3-wp-main:hover{background:#fffdf4;border-color:#9e7834;filter:none}
+.r3-wp-main.static{opacity:.72;cursor:default}
+.r3-wp-nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r3-wp-stat{font:700 12px "Noto Serif SC",serif;color:#5a462b;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r3-mini-forge{min-height:33px;padding:2px 8px;font:700 11.5px "Noto Serif SC",serif;background:linear-gradient(180deg,#f0d484,#c29234);color:#261705;border:1px solid #9e7424;border-radius:2px;box-shadow:none;flex:none}
+.r3-mini-max{font:700 10.5px "Noto Sans SC",sans-serif;color:#27723a;padding:0 4px}
 
-/* Illuminated Ivory Parchment Military Ledger (.r3-ledger) */
-.r3-ledger{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 14px;background:linear-gradient(180deg,#f7efdc,#ebe0c4 52%,#e4d5b2);color:#2b2116;border:2px solid #b69044;box-shadow:0 16px 42px rgba(0,0,0,.68),inset 0 0 0 3px #f7efdc,inset 0 0 0 4px rgba(176,140,68,.55);position:relative}
-.r3-ledger::before{content:"❖";position:absolute;top:5px;left:7px;font-size:11px;color:#9a752e;opacity:.75}
-.r3-ledger::after{content:"❖";position:absolute;top:5px;right:7px;font-size:11px;color:#9a752e;opacity:.75}
+/* CENTER COLUMN: Unobstructed Centered 3D Real-Time Showcase Stage */
+.r3-col-center{position:relative;overflow:hidden;background:#1b1612}
+.r3-col-center .r3-stage-host{position:absolute;inset:0;z-index:0;cursor:grab}
+.r3-col-center .r3-stage-host:active{cursor:grabbing}
+.r3-cam-bar{position:absolute;top:12px;left:12px;right:12px;z-index:3;display:flex;justify-content:center;pointer-events:none}
+.r3-hint{font:600 11.5px "Noto Sans SC",sans-serif;color:#ede2c8;background:rgba(16,18,28,.66);border:1px solid rgba(207,169,88,.45);padding:4px 12px;border-radius:2px;backdrop-filter:blur(4px)}
+.r3-hero-plate{position:absolute;left:50%;transform:translateX(-50%);bottom:12px;z-index:3;background:rgba(16,20,34,.82);border:1px solid rgba(212,175,92,.65);border-radius:2px;padding:4px 14px;backdrop-filter:blur(6px);white-space:nowrap}
+.r3-hp-sub{font:700 12px "Noto Serif SC",serif;color:#f5e6c0;margin:0;letter-spacing:.06em}
 
-.r3-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;padding:8px 10px;background:rgba(255,252,242,.68);border:1px solid #c6ab70;flex:none}
+/* RIGHT COLUMN: FE3H Two-Column Classical Parchment Ally List (Eye-Strip Portraits + Purple-Gold Quill Cursor!) */
+.r3-col-right{display:flex;flex-direction:column;padding:12px 14px 10px 12px;background:linear-gradient(180deg,rgba(22,19,28,.88),rgba(16,14,22,.92));border-left:1.5px solid rgba(201,165,84,.45);min-height:0}
+.r3-roster-parch{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:12px 12px 10px;background:linear-gradient(180deg,#f6eedc,#eae0c6 55%,#e1d3b2);border:2px solid #b5924a;box-shadow:0 12px 30px rgba(0,0,0,.58),inset 0 0 0 2px #faf3e4,inset 0 0 0 3px rgba(176,142,72,.45)}
+.r3-roster-hd{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:5px;border-bottom:1.5px solid #bfa05a;color:#4a371c;font:900 14px "Noto Serif SC",serif;letter-spacing:.08em}
+.r3-roster-hd small{font:600 11px "Noto Sans SC",sans-serif;color:#7a6442}
+.r3-ally-grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:8px 10px;padding:2px 2px 4px}
+.r3-ally-row{position:relative;display:flex;align-items:center;gap:6px;min-height:42px;padding:4px 6px 5px 5px;background:transparent;color:#2c2216;border:1.5px solid transparent;border-bottom:1.5px dotted #8a7b62;border-radius:2px;box-shadow:none;text-align:left;transition:background .15s,border-color .15s}
+.r3-ally-row:hover{background:rgba(168,128,224,.14);border-color:rgba(146,100,208,.45);filter:none}
+.r3-ally-row.sel{background:linear-gradient(90deg,rgba(156,104,228,.34),rgba(130,84,210,.22) 65%,rgba(156,104,228,.32));border:1.5px solid #8a4fd8;box-shadow:0 0 12px rgba(146,88,224,.38),inset 0 0 0 1px rgba(255,255,255,.55)}
+.r3-quill{position:absolute;left:-7px;top:-8px;font-size:16px;color:#7638c8;text-shadow:0 1px 4px rgba(255,255,255,.9);transform:rotate(-15deg);pointer-events:none;z-index:2}
+.r3-eye-strip{width:50px;height:28px;flex:none;border:1px solid #8d7448;background:#202738;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.r3-eye-strip canvas{width:100%;height:100%;display:block}
+.r3-ally-dot{font-size:7px;color:#9e8864;flex:none}
+.r3-ally-row.sel .r3-ally-dot{color:#6a34b8}
+.r3-ally-nm{font:700 14px "Noto Serif SC",serif;color:#281e12;white-space:nowrap}
+.r3-ally-nm b{color:#c98a18;margin-left:2px}
+.r3-ally-lv{margin-left:auto;font:600 10.5px "Noto Sans SC",sans-serif;color:#766242;flex:none}
+
+.r3-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px 8px;padding:7px 8px;background:rgba(255,252,244,.65);border:1px solid #c6ab70;flex:none}
 .r3-stat{display:flex;flex-direction:column;gap:2px}
-.r3-st-top{display:flex;justify-content:space-between;font:700 12px "Noto Serif SC",serif;color:#5a462b}.r3-st-top b{color:#261a0e;font-variant-numeric:tabular-nums;font-size:13px}
-.r3-st-bar{height:5px;background:rgba(70,54,32,.18);border-radius:1px;overflow:hidden}
+.r3-st-top{display:flex;justify-content:space-between;font:700 11px "Noto Serif SC",serif;color:#5a462b}.r3-st-top b{color:#261a0e;font-variant-numeric:tabular-nums;font-size:12px}
+.r3-st-bar{height:4px;background:rgba(70,54,32,.18);border-radius:1px;overflow:hidden}
 .r3-st-bar i{display:block;height:100%;transition:width .25s}
 
-.r3-tabs{display:flex;gap:4px;flex-wrap:wrap;flex:none;border-bottom:1.5px solid #bfa05a;padding-bottom:6px}
-.r3-tabs button{min-height:33px;padding:4px 8px;font:700 12.5px "Noto Serif SC",serif;background:linear-gradient(180deg,#e9dcc0,#d8c69f);color:#4a3922;border:1px solid #b49452;border-radius:2px;box-shadow:none;flex:1;letter-spacing:.04em}
-.r3-tabs button.sel{background:linear-gradient(180deg,#25447d,#1a305c);color:#fff4d6;border-color:#d8b35e;box-shadow:0 2px 8px rgba(24,42,84,.35)}
+/* Bottom Classical Purple-Gold FE3H Ribbon Command Bar */
+.r3-bot-bar{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 18px;background:linear-gradient(90deg,#2a1f3c,#41315c 50%,#2a1f3c);border-top:2px solid #d4b260;box-shadow:0 -4px 18px rgba(0,0,0,.55)}
+.r3-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.r3-tabs button{min-height:32px;padding:3px 14px;font:700 13px "Noto Serif SC",serif;background:rgba(16,14,26,.65);color:#e8dcc2;border:1px solid rgba(212,178,96,.55);border-radius:2px;box-shadow:none;letter-spacing:.06em}
+.r3-tabs button.sel{background:linear-gradient(180deg,#f5de9c,#c7973c);color:#241504;border-color:#fff0be;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.r3-bot-tip{font:600 12px "Noto Serif SC",serif;color:#dfd2b4;letter-spacing:.04em}
 
-.r3-msg{display:none;padding:6px 10px;border-radius:2px;background:rgba(36,68,128,.12);border:1px solid #5278b8;color:#1d3b70;font:700 12.5px "Noto Serif SC",serif;flex:none}
-.r3-tab-body{flex:1;overflow:auto;padding-right:4px}
-.r3-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.r3-grid.compact{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
-.r3-card{background:linear-gradient(180deg,#fbf6e8,#f0e5cb);border:1px solid #bfa162;border-radius:2px;padding:9px 10px;display:flex;flex-direction:column;gap:5px;box-shadow:0 2px 6px rgba(64,46,18,.1)}
-.r3-card.active{border:1.5px solid #2b549c;background:linear-gradient(160deg,#fffdf6,#edf2fb);box-shadow:inset 0 0 0 1px rgba(43,84,156,.25),0 3px 10px rgba(32,58,110,.16)}
-.r3-card.locked{opacity:.72}
-.r3-c-top{display:flex;align-items:center;gap:6px}.r3-c-top b{font:900 13.5px "Noto Serif SC",serif;color:#281e12}
+.r3-msg{display:none;padding:5px 8px;border-radius:2px;background:rgba(36,68,128,.12);border:1px solid #5278b8;color:#1d3b70;font:700 12px "Noto Serif SC",serif;flex:none}
+.r3-tab-body{flex:1;overflow:auto;padding-right:2px}
+.r3-skin-list{display:flex;flex-direction:column;gap:7px;margin-top:6px}
+.r3-skin-row{background:linear-gradient(180deg,#fbf6e8,#f0e5cb);border:1px solid #bfa162;border-radius:2px;padding:8px 9px;display:flex;flex-direction:column;gap:4px}
+.r3-skin-row.active{border:1.5px solid #2b549c;background:linear-gradient(160deg,#fffdf6,#edf2fb)}
+.r3-skin-row.wip{opacity:.66}
+.r3-sk-top{display:flex;align-items:center;gap:6px}.r3-sk-top b{font:900 13px "Noto Serif SC",serif;color:#281e12}
+.r3-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.r3-grid.compact{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:4px}
 .r3-plus{font-style:normal;color:#1d62a8;font-weight:900}
-.r3-tag{margin-left:auto;font-size:10.5px;padding:1px 6px;border-radius:2px;background:#e4d6b5;color:#5a4424;border:1px solid #bfa162;font-weight:700}
+.r3-tag{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:2px;background:#e4d6b5;color:#5a4424;border:1px solid #bfa162;font-weight:700}
 .r3-tag.eq{background:#244888;color:#fff4d6;border-color:#d6b25c}
-.r3-swatch{width:17px;height:17px;border-radius:2px;transform:rotate(45deg);border:1.5px solid #967230;flex:none;margin:0 2px}
-.r3-desc{font:400 11.5px/1.45 "Noto Sans SC",sans-serif;color:#5d4c35}
-.r3-pills{display:flex;flex-wrap:wrap;gap:4px}
-.r3-pills span{font:600 11px "Noto Sans SC",sans-serif;padding:1px 6px;border-radius:2px;background:rgba(130,100,48,.12);border:1px solid rgba(130,100,48,.22);color:#3e2f1c}
-.r3-c-acts{display:flex;gap:5px;margin-top:auto;flex-wrap:wrap}
+.r3-desc{font:400 11.5px/1.4 "Noto Sans SC",sans-serif;color:#5d4c35}
+.r3-c-acts{display:flex;gap:5px;margin-top:2px;flex-wrap:wrap}
 .r3-c-acts button{min-height:29px;padding:3px 9px;font:700 12px "Noto Serif SC",serif;background:linear-gradient(180deg,#2d4c86,#1e3460);color:#fff5d8;border:1px solid #cfa958;border-radius:2px;box-shadow:none;flex:1}
 .r3-c-acts button.forge{background:linear-gradient(180deg,#f0d484,#c29234);color:#261705;border-color:#9e7424}
 .r3-max{font:700 11.5px "Noto Serif SC",serif;color:#267038}
 .r3-lock{font:600 11.5px "Noto Sans SC",sans-serif;color:#7a674d}
-.r3-subhd{margin:10px 0 6px;font:900 13px "Noto Serif SC",serif;color:#6e4f1a;border-bottom:1px dotted #bfa05a;padding-bottom:2px}
-.r3-prom-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;margin-bottom:8px;border-radius:2px;background:linear-gradient(90deg,#efe3c6,#f9f2e0);border:1px solid #bfa05a}
-.r3-prom-bar b{display:block;font:900 14px "Noto Serif SC",serif;color:#261a0c}.r3-prom-bar small{font:400 11.5px "Noto Sans SC",sans-serif;color:#66533a}
-.r3-prom-bar button{min-height:33px;padding:4px 12px;font:700 12.5px "Noto Serif SC",serif;background:linear-gradient(180deg,#f0d484,#c29234);color:#261705;border:1px solid #9c7224;border-radius:2px;box-shadow:none;flex:none}
-.r3-pills-row{display:flex;flex-wrap:wrap;gap:6px}
-.r3-sk-btn{min-height:34px;padding:4px 10px;font:700 12px "Noto Serif SC",serif;background:#f5ebd4;color:#3d2e1b;border:1px solid #bfa162;border-radius:2px;box-shadow:none}
+.r3-prom-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;margin-bottom:6px;border-radius:2px;background:linear-gradient(90deg,#efe3c6,#f9f2e0);border:1px solid #bfa05a}
+.r3-prom-bar b{display:block;font:900 13.5px "Noto Serif SC",serif;color:#261a0c}.r3-prom-bar small{font:400 11px "Noto Sans SC",sans-serif;color:#66533a}
+.r3-prom-bar button{min-height:30px;padding:3px 10px;font:700 12px "Noto Serif SC",serif;background:linear-gradient(180deg,#f0d484,#c29234);color:#261705;border:1px solid #9c7224;border-radius:2px;box-shadow:none;flex:none}
+.r3-pills-row{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 6px}
+.r3-sk-btn{min-height:32px;padding:3px 8px;font:700 11.5px "Noto Serif SC",serif;background:#f5ebd4;color:#3d2e1b;border:1px solid #bfa162;border-radius:2px;box-shadow:none}
 .r3-sk-btn.sel{background:linear-gradient(180deg,#25447d,#1a305c);color:#fff5d8;border-color:#d8b35e}
-.r3-sk-btn small{display:block;font:400 10.5px "Noto Sans SC",sans-serif;opacity:.82}
-.r3-book{min-height:0;padding:7px 8px;display:flex;flex-direction:column;gap:2px;text-align:left;background:#faf3e2;color:#322414;border:1px solid #bfa162;border-radius:2px;box-shadow:none}
-.r3-book b{font:900 13px "Noto Serif SC",serif;color:#281c0e}.r3-book small{font:400 11px "Noto Sans SC",sans-serif;color:#7a561a}.r3-book span{font-size:10.5px;color:#68563c}
+.r3-sk-btn small{display:block;font:400 10px "Noto Sans SC",sans-serif;opacity:.82}
+.r3-book{min-height:0;padding:6px 7px;display:flex;flex-direction:column;gap:2px;text-align:left;background:#faf3e2;color:#322414;border:1px solid #bfa162;border-radius:2px;box-shadow:none}
+.r3-book b{font:900 12.5px "Noto Serif SC",serif;color:#281c0e}.r3-book small{font:400 10.5px "Noto Sans SC",sans-serif;color:#7a561a}.r3-book span{font-size:10px;color:#68563c}
 .r3-book.done{border-color:#3a8a4c;background:#eef6ee}
-.r3-ledger .sup-card{background:#faf4e4;border:1px solid #bfa162;border-radius:2px;color:#2b2116}
-.r3-ledger .sup-card.ready{border-color:#b88628;background:linear-gradient(135deg,#fff9e6,#f2e4be);box-shadow:0 0 12px rgba(208,158,54,.28)}
-.r3-ledger .sup-bonus{color:#3b5e36}
-.r3-ledger .sup-bar{background:rgba(80,62,36,.18)}
-.r3-ledger .sup-act .sup-re{background:#e8dbc0;color:#3a2b18;border-color:#b49452}
-.r3-ledger .sup-max{color:#8c6214}
+.r3-parch-box .sup-card{background:#faf4e4;border:1px solid #bfa162;border-radius:2px;color:#2b2116;padding:8px 9px}
+.r3-parch-box .sup-card.ready{border-color:#b88628;background:linear-gradient(135deg,#fff9e6,#f2e4be)}
+.r3-parch-box .sup-bonus{color:#3b5e36}
+.r3-parch-box .sup-bar{background:rgba(80,62,36,.18)}
+.r3-parch-box .sup-act .sup-re{background:#e8dbc0;color:#3a2b18;border-color:#b49452}
+.r3-parch-box .sup-max{color:#8c6214}
 
-@media(max-width:900px){
-  .r3-body{grid-template-columns:1fr;grid-template-rows:44% 56%}
+@media(max-width:1050px){
+  .r3-body.fe3h-3col{grid-template-columns:280px minmax(0,1fr) 310px}
+}
+@media(max-width:860px){
+  .r3-body.fe3h-3col{grid-template-columns:1fr;grid-template-rows:38% 32% 30%}
   .wm-left-rail{display:none}
 }
 .glb-load-toast{position:fixed;right:18px;bottom:18px;z-index:9500;padding:8px 14px;border-radius:10px;background:rgba(15,21,34,.88);border:1px solid rgba(230,199,132,.55);color:#f7eccd;font:700 12px/1.3 "Noto Sans SC",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.45);backdrop-filter:blur(8px);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .22s ease,transform .22s ease}

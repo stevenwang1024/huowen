@@ -44,6 +44,24 @@
       "texturePrompt": "100% pure Japanese cel-shaded anime 3D character, clean flat vibrant anime colors, crisp anime eyes, stylized hair clumps, zero realistic texture noise, zero muddy shading"
     },
     {
+      "unitId": "serena_promoted",
+      "name": "塞蕾娜·霜鸦大统领",
+      "category": "skin",
+      "role": "霜鸦大统领·残冬盛装（塞蕾娜晋升整套皮肤）",
+      "heightMeters": 1.76,
+      "polycount": 30000,
+      "enablePbr": false,
+      "skeletonTemplate": "mixamo",
+      "separateWeapon": true,
+      "weaponId": "oath_frostscar",
+      "separateMount": false,
+      "mountType": null,
+      "referenceImage": "assets/concepts/serena_promoted_apose.jpg",
+      "refImage": "assets/concepts/serena_promoted_apose.jpg",
+      "aPosePrompt": "100% pure Japanese cel-shaded anime 3D character in clean symmetrical A-pose, empty open hands, Fire Emblem Engage / Genshin Impact pure anime style, royal promoted princess commander Serena with silver hair and braid, asymmetrical gilded winged left shoulder pauldron with white fur collar, pearl-white cuirass with gold frost-crow crest, crimson-and-white star-crow embroidered grand mantle cape, jeweled gold chain belt and white-gold winged boots, zero realistic CGI noise",
+      "texturePrompt": "100% pure Japanese cel-shaded anime 3D character, clean vibrant anime colors, pearl white crimson and gold ceremonial armor, crisp anime eyes, stylized silver hair clumps, zero realistic texture noise, zero muddy shading"
+    },
+    {
       "unitId": "grunwald",
       "name": "格伦瓦尔德",
       "category": "core",

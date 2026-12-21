@@ -1,0 +1,45 @@
+{
+  "updatedAt": "2026-12-21T00:51:24.312Z",
+  "weapons": {
+    "weapon_lance": {
+      "id": "weapon_lance",
+      "status": "completed",
+      "taskId": "01a29613-b80d-76e2-b395-9f4bd05f1671",
+      "updatedAt": "2026-12-21T00:51:13.856Z",
+      "output": "public/assets/models/weapons/weapon_lance.glb",
+      "bytes": 3804076
+    },
+    "weapon_sword": {
+      "id": "weapon_sword",
+      "status": "completed",
+      "taskId": "01a29613-b668-7472-899d-79d1147962e5",
+      "updatedAt": "2026-12-21T00:51:13.519Z",
+      "output": "public/assets/models/weapons/weapon_sword.glb",
+      "bytes": 2758092
+    },
+    "weapon_axe": {
+      "id": "weapon_axe",
+      "status": "completed",
+      "taskId": "01a29613-b9d8-75dd-b7ce-bdbb25c662a7",
+      "updatedAt": "2026-12-21T00:51:24.311Z",
+      "output": "public/assets/models/weapons/weapon_axe.glb",
+      "bytes": 4187396
+    },
+    "weapon_bow": {
+      "id": "weapon_bow",
+      "status": "completed",
+      "taskId": "01a29613-bb95-746c-b7db-895400ab5df6",
+      "updatedAt": "2026-12-21T00:51:14.671Z",
+      "output": "public/assets/models/weapons/weapon_bow.glb",
+      "bytes": 1799924
+    },
+    "weapon_staff": {
+      "id": "weapon_staff",
+      "status": "completed",
+      "taskId": "01a29613-bd6a-72c4-8ac7-8b556f6cd947",
+      "updatedAt": "2026-12-21T00:51:15.973Z",
+      "output": "public/assets/models/weapons/weapon_staff.glb",
+      "bytes": 4194208
+    }
+  }
+}

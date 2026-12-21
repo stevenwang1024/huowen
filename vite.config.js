@@ -24,6 +24,7 @@ function assetManifestPlugin() {
       const manifest = {
         unitModels: scanPublicDir('assets/models/units', '.glb'),
         propModels: scanPublicDir('assets/models/props', '.glb'),
+        weaponModels: scanPublicDir('assets/models/weapons', '.glb'),
         portraits: scanPublicDir('assets/img/portraits', '.webp'),
       };
       return `export default ${JSON.stringify(manifest)};`;

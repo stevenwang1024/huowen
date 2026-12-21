@@ -43,6 +43,7 @@ import { bindInput } from './ui/input.js';
 import { paintTerrain2D, draw2D, terrCanvas } from './render3d/renderer2d.js';
 import { HAS3D, G3, init3D, draw3D, resetCamera3D } from './render3d/renderer3d.js';
 import { getDuelArena3D } from './render3d/duelArena3d.js';
+import { preloadWeaponModels } from './render3d/weapons3d.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -75,13 +76,13 @@ function loop(t) {
 
 function drawTitle() {
   $('pDiff').innerHTML = Object.entries(DIFF)
-    .map(([k, d]) => `<button data-d="${k}" class="${k === ctxState.DK ? 'sel' : ''}">${d.n}<small>${d.d}</small></button>`)
+    .map(([k, d]) => `<button data-d="${k}" class="${k === ctxState.DK ? 'sel' : ''}" title="${d.d}">${d.n}</button>`)
     .join('');
   if ($('pMode')) {
     $('pMode').innerHTML = Object.entries(GAME_MODES)
       .map(
         ([k, m]) =>
-          `<button data-m="${k}" class="${k === ctxState.MODE ? 'sel' : ''}">${m.n}<small>${m.d}</small></button>`
+          `<button data-m="${k}" class="${k === ctxState.MODE ? 'sel' : ''}" title="${m.d}">${m.n}</button>`
       )
       .join('');
   }
@@ -91,7 +92,72 @@ function drawTitle() {
         i > ctxState.PROG ? 'disabled title="通关上一章后解锁"' : ''
       }>${c.n}<small>${i > ctxState.PROG ? '🔒 未解锁' : c.t}</small></button>`
   ).join('');
+  const chBtn = $('bTitleChToggle');
+  if (chBtn && CHS[ctxState.SELCH]) {
+    chBtn.textContent = `${CHS[ctxState.SELCH].n} ▾`;
+  }
 }
+
+/* Gentle floating golden dust motes over the Fortune's Weave full-screen key art */
+let titleFxRaf = null;
+function startTitleParticles() {
+  const cv = $('titleFx');
+  const host = $('title');
+  if (!cv || !host) return;
+  const ctx = cv.getContext('2d');
+  const motes = Array.from({ length: 46 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 1.0 + Math.random() * 2.5,
+    vy: 0.01 + Math.random() * 0.022,
+    vx: (Math.random() - 0.5) * 0.012,
+    ph: Math.random() * Math.PI * 2,
+    a: 0.22 + Math.random() * 0.52,
+  }));
+  let last = performance.now();
+  const resize = () => {
+    cv.width = Math.max(1, host.clientWidth || window.innerWidth);
+    cv.height = Math.max(1, host.clientHeight || window.innerHeight);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  const tick = (now) => {
+    titleFxRaf = requestAnimationFrame(tick);
+    if (host.style.display === 'none') return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const t = now / 1000;
+    const w = cv.width;
+    const h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+    for (const m of motes) {
+      m.y -= m.vy * dt;
+      m.x += (Math.sin(t * 0.8 + m.ph) * 0.012 + m.vx) * dt;
+      if (m.y < -0.04) {
+        m.y = 1.04;
+        m.x = Math.random();
+      }
+      if (m.x < -0.04) m.x = 1.04;
+      if (m.x > 1.04) m.x = -0.04;
+      const pulse = 0.55 + 0.45 * Math.sin(t * 2.4 + m.ph);
+      const px = m.x * w;
+      const py = m.y * h;
+      const rad = m.r * (w / 1280);
+      const grad = ctx.createRadialGradient(px, py, 0, px, py, rad * 3.2);
+      grad.addColorStop(0, `rgba(255, 245, 200, ${m.a * pulse})`);
+      grad.addColorStop(0.45, `rgba(244, 198, 96, ${m.a * pulse * 0.55})`);
+      grad.addColorStop(1, 'rgba(244, 198, 96, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, rad * 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  if (titleFxRaf) cancelAnimationFrame(titleFxRaf);
+  titleFxRaf = requestAnimationFrame(tick);
+}
+startTitleParticles();
 
 function begin(iOrChapterObj) {
   if (iOrChapterObj === 0) resetFallenForNewRun();
@@ -214,8 +280,21 @@ $('pCh').onclick = (e) => {
   if (!b || b.disabled) return;
   ctxState.SELCH = +b.dataset.c;
   drawTitle();
+  if ($('titleChPop')) $('titleChPop').classList.remove('open');
   sfx.sel();
 };
+if ($('bTitleChToggle') && $('titleChPop')) {
+  $('bTitleChToggle').onclick = (e) => {
+    e.stopPropagation();
+    $('titleChPop').classList.toggle('open');
+    sfx.sel();
+  };
+  document.addEventListener('click', (e) => {
+    if ($('titleChPop') && !e.target.closest('#titleChPop') && !e.target.closest('#bTitleChToggle')) {
+      $('titleChPop').classList.remove('open');
+    }
+  });
+}
 drawTitle();
 
 $('bRe').onclick = () => begin(ctxState.CH && (ctxState.CH.isSide || ctxState.CH.isSkirmish) ? ctxState.CH : ctxState.CHI);
@@ -227,8 +306,7 @@ $('bSpd').onclick = () => {
   $('bSpd').textContent = '⚔ 动画：' + (ctxState.AF === 1 ? '标准' : '快速');
 };
 $('bStart').onclick = () => {
-  if (ctxState.PROG > 0) enterWorldMap(`node_ch${ctxState.SELCH}`);
-  else begin(ctxState.SELCH);
+  begin(ctxState.SELCH);
 };
 if ($('bTitleWorld')) {
   $('bTitleWorld').onclick = () => enterWorldMap(`node_ch${ctxState.SELCH}`);
@@ -291,8 +369,9 @@ window.HW = {
 loadAssets((n, t) => {
   $('ld').textContent = `正在载入素材 ${n} / ${t}`;
 }).then(() => {
-  if (IMG.title) $('title').style.backgroundImage = `url(${IMG.title.src})`;
-  $('ld').textContent = Object.keys(IMG).length ? '' : '素材未找到，使用内置绘制美术';
+  preloadWeaponModels();
+  if ($('titleArt')) $('titleArt').style.backgroundImage = `url("assets/img/title_keyart.webp")`;
+  $('ld').textContent = '';
   $('bStart').disabled = false;
   if ($('bTitleWorld')) $('bTitleWorld').disabled = false;
 });

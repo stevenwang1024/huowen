@@ -230,23 +230,23 @@ export const SKIN = [
 export const OUTFITS = {
   trainee: {
     id: 'trainee',
-    n: '见习轻甲',
-    tier: 'Lv1 默认',
-    desc: '轻便机动战甲与短披风，适合见习阶段行军作战',
+    n: '默认战装',
+    tier: '专属精模',
+    desc: '角色专属定制 3D 战装，保留完整原版造型与细节',
     unlockType: 'free',
     cost: 0,
     badge: '默认',
-    palette: null, // uses unit's natural look
+    palette: null,
   },
   promoted: {
     id: 'promoted',
-    n: '晋升重甲披风',
-    tier: 'Lv10 / 转职解锁',
-    desc: '镀金肩甲、纹章胸甲与曳地长披风，彰显高阶骑士威仪',
-    unlockType: 'promoted',
+    n: '霜鸦大统领·残冬盛装',
+    tier: '独立整套 3D 皮肤',
+    desc: '全新独立 3D 盛装：金色飞翼不对称左肩甲、白毛领、鎏金霜鸦家徽珍珠白胸甲与红白星鸦大礼衣披风',
+    unlockType: 'glb_skin',
     cost: 0,
-    badge: '晋升',
-    palette: { trim: '#e6be58', capeScale: 1.35, pauldronScale: 1.28, crown: true },
+    badge: '盛装',
+    palette: null,
   },
   frostcrow_royal: {
     id: 'frostcrow_royal',

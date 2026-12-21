@@ -63,7 +63,8 @@ export function resolveUnitOutfit(u) {
 
 export function isOutfitUnlocked(u, outfitId) {
   if (outfitId === 'trainee') return true;
-  if (outfitId === 'promoted') return !!u.prom;
+  // Standalone full-GLB royal promoted attire (e.g., serena_promoted.glb) is immediately selectable!
+  if (outfitId === 'promoted') return true;
   return CAMP.unlockedSkins.includes(outfitId);
 }
 

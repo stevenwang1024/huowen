@@ -1,14 +1,4 @@
 import * as THREE from 'three';
-import { createSafeBloomComposer } from './postSafe.js';
-import { getPBRSet } from './pbrTextures.js';
-import {
-  setupAnimeSkybox,
-  loadAnimePropGlb,
-  createCelFlameVFX,
-  createWavingBannerMesh,
-  createTwilightRiverShader,
-  getAnimeToonRamp,
-} from './animeFx.js';
 import {
   resolveActorDescriptor,
   buildRealisticHumanoid3D,
@@ -17,31 +7,97 @@ import {
   tryUpgradeRigWithGlb,
 } from './character3d.js';
 
-/* Cutscene3DStage — Plan A Pure Japanese Anime Live 3D Interactive Cutscene Engine
- * Zero blocky primitives: uses 4 high-res equirectangular anime skyboxes, Meshy 3D anime GLB props
- * (stone bridge, watchtower, castle keep, alpine pine trees, gothic braziers), custom GLSL cel-shaded
- * swaying flames + embers, and wind-waving heraldic banner shaders.
+/* Cutscene3DStage — Fire Emblem: Three Houses Cinematic 2D Nano Painted Backdrop + Transparent 3D Foreground Actors
+ * - ZERO procedural fake 3D trees, brick walls, bridges, flags, or braziers!
+ * - Renders unarmed 3D cel-shaded characters onto an alpha-transparent WebGL canvas directly over
+ *   high-resolution Nano Banana 16:9 anime scenic backgrounds (`assets/img/cutscene/bg_*.webp`).
+ * - Matches scene ambient/sun/rim lighting tint + subtle atmospheric particles (dusk gold dust,
+ *   sunlit woodland pollen, campfire embers, drifting snow, crimson eclipse ash) + soft ground contact shadows.
  */
 
-const BG_TO_STAGE = {
+export const BG_TO_CUTSCENE = {
   ford: 'ford',
   dawn: 'ford',
+  desert: 'ford',
   camp: 'camp',
   night: 'camp',
   snow: 'snow',
   castle: 'castle',
   forest: 'forest',
   village: 'forest',
-  desert: 'ford',
 };
 
-const STAGE_THEME = {
-  ford: { env: 'ford', fog: 0xdba088, fogD: 0.011, sun: 0xffd2a4, sunI: 1.85, hemiSky: 0xffe8da, hemiG: 0x8e7ea0, rim: 0xffb482 },
-  camp: { env: 'camp', fog: 0x262844, fogD: 0.016, sun: 0xc2d4ff, sunI: 1.05, hemiSky: 0x7688b8, hemiG: 0x484058, rim: 0xffa65c },
-  snow: { env: 'snow', fog: 0xcce0f4, fogD: 0.012, sun: 0xf4faff, sunI: 1.75, hemiSky: 0xedf6ff, hemiG: 0x9ab2cc, rim: 0xbce2ff },
-  castle: { env: 'castle', fog: 0x3b2640, fogD: 0.014, sun: 0xffcfa4, sunI: 1.65, hemiSky: 0xd2b0d8, hemiG: 0x6c4c6a, rim: 0xff9466 },
-  forest: { env: 'forest', fog: 0xb8dcf0, fogD: 0.01, sun: 0xfff5dc, sunI: 1.85, hemiSky: 0xeaf8ff, hemiG: 0x7aa478, rim: 0xd0f0ff },
+const STAGE_LIGHTING = {
+  ford: {
+    hemiSky: 0xffe4cc,
+    hemiG: 0x8a6d6a,
+    hemiI: 1.32,
+    sun: 0xffc88e,
+    sunI: 1.82,
+    sunPos: [4.2, 6.2, 5.5],
+    fill: 0xffe8d6,
+    fillI: 0.72,
+    rim: 0xffa86a,
+    rimI: 1.28,
+    fxKind: 'gold',
+  },
+  forest: {
+    hemiSky: 0xeefff2,
+    hemiG: 0x6f9470,
+    hemiI: 1.36,
+    sun: 0xfff5d8,
+    sunI: 1.78,
+    sunPos: [3.8, 8.2, 6.0],
+    fill: 0xe6f8ee,
+    fillI: 0.76,
+    rim: 0xc8f4da,
+    rimI: 1.05,
+    fxKind: 'pollen',
+  },
+  camp: {
+    hemiSky: 0x8094c8,
+    hemiG: 0x563c32,
+    hemiI: 1.15,
+    sun: 0xffa85a,
+    sunI: 1.65,
+    sunPos: [-1.8, 3.2, 4.8],
+    fill: 0x9ab4f0,
+    fillI: 0.68,
+    rim: 0xff9442,
+    rimI: 1.35,
+    fxKind: 'ember',
+  },
+  snow: {
+    hemiSky: 0xeaf6ff,
+    hemiG: 0x8ea8c8,
+    hemiI: 1.38,
+    sun: 0xf4fbff,
+    sunI: 1.72,
+    sunPos: [4.5, 8.4, 6.0],
+    fill: 0xd8ecff,
+    fillI: 0.78,
+    rim: 0xaad8ff,
+    rimI: 1.18,
+    fxKind: 'snow',
+  },
+  castle: {
+    hemiSky: 0xdcb4c8,
+    hemiG: 0x5c3648,
+    hemiI: 1.22,
+    sun: 0xffb28c,
+    sunI: 1.68,
+    sunPos: [3.6, 6.8, 5.8],
+    fill: 0xc8a4d4,
+    fillI: 0.65,
+    rim: 0xff705c,
+    rimI: 1.38,
+    fxKind: 'ash',
+  },
 };
+
+export function resolveCutsceneBgKey(rawKey) {
+  return BG_TO_CUTSCENE[rawKey] || (STAGE_LIGHTING[rawKey] ? rawKey : 'forest');
+}
 
 export class Cutscene3DStage {
   constructor(container) {
@@ -49,74 +105,85 @@ export class Cutscene3DStage {
     this.active = false;
     this.raf = null;
     this.stageKey = 'forest';
-    this.stageGen = 0;
     this.actors = { L: null, R: null };
     this.activeSlot = null;
-    this.shotMode = 'master';
-    this.shotIndex = 0;
     this.dramaPulse = 0;
-    this.camPos = new THREE.Vector3(0, 1.46, 5.45);
-    this.camLook = new THREE.Vector3(0, 1.12, 0);
-    this.targetCamPos = new THREE.Vector3(0, 1.46, 5.45);
-    this.targetCamLook = new THREE.Vector3(0, 1.12, 0);
+    this.camPos = new THREE.Vector3(0, 1.38, 5.15);
+    this.camLook = new THREE.Vector3(0, 1.08, 0);
+    this.targetCamPos = new THREE.Vector3(0, 1.38, 5.15);
+    this.targetCamLook = new THREE.Vector3(0, 1.08, 0);
     this.clock = new THREE.Clock();
     this.t = 0;
-    this.envHandle = null;
-    this.stageGroup = null;
-    this.dynamicUpdaters = [];
-    this.propsPending = 0;
+    this.particles = [];
     this._initRenderer();
   }
 
   _initRenderer() {
-    const R = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    this.container.innerHTML = '';
+
+    // 1. Subtle 2D atmospheric particle layer behind the 3D characters
+    const fxCanvas = document.createElement('canvas');
+    fxCanvas.className = 'vn-fx-canvas';
+    fxCanvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;';
+    this.container.appendChild(fxCanvas);
+    this.fxCanvas = fxCanvas;
+    this.fxCtx = fxCanvas.getContext('2d');
+
+    // 2. Alpha-transparent WebGLRenderer for crisp foreground 3D character compositing over Nano 2D backgrounds!
+    const R = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      premultipliedAlpha: true,
+      powerPreference: 'high-performance',
+    });
+    R.setClearColor(0x000000, 0);
     R.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     R.outputColorSpace = THREE.SRGBColorSpace;
     R.toneMapping = THREE.NeutralToneMapping;
-    R.toneMappingExposure = 1.06;
+    R.toneMappingExposure = 1.04;
     R.shadowMap.enabled = true;
     R.shadowMap.type = THREE.PCFSoftShadowMap;
 
     const el = R.domElement;
-    el.style.width = '100%';
-    el.style.height = '100%';
-    el.style.display = 'block';
-    this.container.innerHTML = '';
+    el.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;z-index:1;pointer-events:none;';
     this.container.appendChild(el);
 
     const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 180);
+    const cam = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 60);
 
-    // Luminous Plan A Anime Studio Cutscene Lighting
-    const hemi = new THREE.HemisphereLight(0xfff8f2, 0x9ca6c8, 1.28);
-    const sun = new THREE.DirectionalLight(0xfff4e2, 1.8);
-    sun.position.set(4.5, 8.5, 6.2);
+    // Scene-harmonized anime character studio lighting
+    const hemi = new THREE.HemisphereLight(0xfff8f2, 0x8ea0b8, 1.32);
+    const sun = new THREE.DirectionalLight(0xfff4e2, 1.78);
+    sun.position.set(4.2, 7.6, 5.8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.bias = -0.0005;
-    Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, near: 1, far: 30 });
+    sun.shadow.bias = -0.0004;
+    Object.assign(sun.shadow.camera, { left: -4.5, right: 4.5, top: 4.5, bottom: -1.5, near: 1, far: 22 });
     const frontFill = new THREE.DirectionalLight(0xf4f6ff, 0.72);
     frontFill.position.set(-2.5, 2.2, 5.5);
     const rim = new THREE.DirectionalLight(0xc2e4ff, 1.15);
-    rim.position.set(-3.5, 4.2, -5.5);
+    rim.position.set(-3.2, 4.0, -5.2);
     scene.add(hemi, sun, frontFill, rim);
 
-    const { composer, bloom } = createSafeBloomComposer(R, scene, cam, {
-      width: 800,
-      height: 450,
-      strength: 0.16,
-      radius: 0.42,
-      threshold: 1.08,
-    });
+    // Transparent shadow-catching floor plane so foreground 3D characters cast soft grounded shadows onto the 2D backdrop!
+    const shadowFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 10),
+      new THREE.ShadowMaterial({ opacity: 0.3 })
+    );
+    shadowFloor.rotation.x = -Math.PI / 2;
+    shadowFloor.position.y = 0;
+    shadowFloor.receiveShadow = true;
+    scene.add(shadowFloor);
 
     this.R = R;
     this.scene = scene;
     this.cam = cam;
     this.hemi = hemi;
     this.sun = sun;
+    this.frontFill = frontFill;
     this.rim = rim;
-    this.composer = composer;
-    this.bloom = bloom;
+
+    this._seedParticles();
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.container);
@@ -124,274 +191,107 @@ export class Cutscene3DStage {
     this.setStage('forest');
   }
 
+  _seedParticles() {
+    this.particles = [];
+    for (let i = 0; i < 42; i++) {
+      this.particles.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 1.1 + Math.random() * 2.6,
+        vx: (Math.random() - 0.5) * 0.015,
+        vy: 0.012 + Math.random() * 0.025,
+        phase: Math.random() * Math.PI * 2,
+        a: 0.25 + Math.random() * 0.55,
+      });
+    }
+  }
+
+  _drawParticles(dt) {
+    const ctx = this.fxCtx;
+    const cv = this.fxCanvas;
+    if (!ctx || !cv || !cv.width || !cv.height) return;
+    const w = cv.width;
+    const h = cv.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const th = STAGE_LIGHTING[this.stageKey] || STAGE_LIGHTING.forest;
+    const kind = th.fxKind;
+
+    for (const p of this.particles) {
+      if (kind === 'snow') {
+        p.y += p.vy * dt * 1.65;
+        p.x += (Math.sin(this.t * 1.1 + p.phase) * 0.018 + 0.008) * dt;
+        if (p.y > 1.03) {
+          p.y = -0.03;
+          p.x = Math.random();
+        }
+        if (p.x > 1.03) p.x = -0.03;
+      } else {
+        // Gentle rising embers / dusk gold motes / sunlit pollen
+        p.y -= p.vy * dt * (kind === 'ember' ? 1.55 : 0.72);
+        p.x += Math.sin(this.t * 0.9 + p.phase) * 0.014 * dt + p.vx * dt;
+        if (p.y < -0.04) {
+          p.y = 1.04;
+          p.x = Math.random();
+        }
+      }
+      const px = p.x * w;
+      const py = p.y * h;
+      const flicker = 0.65 + 0.35 * Math.sin(this.t * 2.8 + p.phase);
+      const alpha = p.a * flicker;
+      const rad = p.r * (w / 1280);
+
+      ctx.beginPath();
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      if (kind === 'snow') {
+        ctx.fillStyle = `rgba(244, 250, 255, ${alpha * 0.8})`;
+      } else if (kind === 'ember') {
+        ctx.fillStyle = `rgba(255, 168, 72, ${alpha * 0.9})`;
+      } else if (kind === 'ash') {
+        ctx.fillStyle = `rgba(255, 118, 92, ${alpha * 0.75})`;
+      } else if (kind === 'pollen') {
+        ctx.fillStyle = `rgba(232, 255, 198, ${alpha * 0.7})`;
+      } else {
+        ctx.fillStyle = `rgba(255, 224, 152, ${alpha * 0.78})`;
+      }
+      ctx.fill();
+    }
+  }
+
   resize() {
     if (!this.R || !this.container) return;
     const w = Math.max(1, this.container.clientWidth || window.innerWidth);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.R.setSize(w, h, false);
-    this.composer.setSize(w, h);
-    this.bloom.setSize(w, h);
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
-  }
-
-  _placeGlbProp(parent, gen, propId, targetHeight, pos, rotY = 0, scaleMul = 1.0) {
-    this.propsPending++;
-    loadAnimePropGlb(propId, targetHeight * scaleMul).then((mesh) => {
-      this.propsPending = Math.max(0, this.propsPending - 1);
-      if (!mesh || gen !== this.stageGen || !parent.parent) return;
-      mesh.position.set(pos[0], pos[1], pos[2]);
-      mesh.rotation.y = rotY;
-      parent.add(mesh);
-    });
-  }
-
-  _placeBrazierWithFlame(parent, gen, pos, height = 1.25, withLight = true) {
-    this._placeGlbProp(parent, gen, 'prop_brazier', height, pos, pos[0] * 0.5);
-    const flame = createCelFlameVFX(height * 0.72, withLight);
-    flame.group.position.set(pos[0], pos[1] + height * 0.84, pos[2]);
-    parent.add(flame.group);
-    this.dynamicUpdaters.push((t, dt) => flame.update(t, dt));
-  }
-
-  _placeWavingBanner(parent, pos, primaryHex = '#2a569c', trimHex = '#f2cc6c') {
-    const poleMat = new THREE.MeshToonMaterial({ color: 0x6b4b30, gradientMap: getAnimeToonRamp() });
-    const goldMat = new THREE.MeshToonMaterial({ color: 0xebc25a, gradientMap: getAnimeToonRamp() });
-    const grp = new THREE.Group();
-    grp.position.set(pos[0], pos[1], pos[2]);
-
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.046, 3.6, 8), poleMat);
-    pole.position.y = 1.8;
-    const cross = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.92, 6), goldMat);
-    cross.rotation.z = Math.PI / 2;
-    cross.position.set(0, 3.42, 0.06);
-    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), goldMat);
-    finial.position.y = 3.68;
-    grp.add(pole, cross, finial);
-
-    const banner = createWavingBannerMesh(0.76, 1.72, primaryHex, trimHex);
-    banner.mesh.position.set(0, 3.4, 0.08);
-    grp.add(banner.mesh);
-    parent.add(grp);
-    this.dynamicUpdaters.push((t) => banner.update(t));
+    if (this.fxCanvas) {
+      this.fxCanvas.width = w;
+      this.fxCanvas.height = h;
+    }
   }
 
   setStage(rawBgKey) {
-    const key = BG_TO_STAGE[rawBgKey] || (STAGE_THEME[rawBgKey] ? rawBgKey : 'forest');
+    const key = resolveCutsceneBgKey(rawBgKey);
     this.stageKey = key;
-    const gen = ++this.stageGen;
-    this.propsPending = 0;
-    const th = STAGE_THEME[key] || STAGE_THEME.forest;
-
-    if (this.stageGroup) {
-      this.scene.remove(this.stageGroup);
-    }
-    this.dynamicUpdaters = [];
-
-    if (this.envHandle) this.envHandle.dispose();
-    this.envHandle = setupAnimeSkybox(this.R, this.scene, th.env, {
-      envIntensity: 0.65,
-      skyRadius: 95,
-    });
-    // Rotate skybox dome so equirectangular seam faces cleanly behind camera!
-    if (this.envHandle && this.envHandle.skyDome) {
-      this.envHandle.skyDome.rotation.y = Math.PI * 0.5;
-    }
-
-    this.scene.fog = new THREE.FogExp2(th.fog, th.fogD);
+    const th = STAGE_LIGHTING[key] || STAGE_LIGHTING.forest;
     this.hemi.color.setHex(th.hemiSky);
     this.hemi.groundColor.setHex(th.hemiG);
+    this.hemi.intensity = th.hemiI;
     this.sun.color.setHex(th.sun);
     this.sun.intensity = th.sunI;
+    this.sun.position.set(th.sunPos[0], th.sunPos[1], th.sunPos[2]);
+    this.frontFill.color.setHex(th.fill);
+    this.frontFill.intensity = th.fillI;
     this.rim.color.setHex(th.rim);
-
-    const g = new THREE.Group();
-    this.stageGroup = g;
-    this.scene.add(g);
-
-    const makeToonGround = (kind, repeat = 10, tint = 0xffffff) => {
-      const pbr = getPBRSet(kind, 256);
-      const map = pbr.map.clone();
-      map.repeat.set(repeat, repeat);
-      map.needsUpdate = true;
-      const mesh = new THREE.Mesh(
-        new THREE.CircleGeometry(28, 40),
-        new THREE.MeshToonMaterial({
-          map,
-          color: tint,
-          gradientMap: getAnimeToonRamp(),
-          emissive: new THREE.Color(tint),
-          emissiveMap: map,
-          emissiveIntensity: 0.14,
-        })
-      );
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.receiveShadow = true;
-      return mesh;
-    };
-
-    if (key === 'ford') {
-      // Sunset Tidalbreak Ford: Stone bridgehead quay + shimmering twilight river beyond the bridge arch!
-      const pbrStone = getPBRSet('stone', 256);
-      const stoneMap = pbrStone.map.clone();
-      stoneMap.repeat.set(9, 4);
-      stoneMap.needsUpdate = true;
-      const quay = new THREE.Mesh(
-        new THREE.PlaneGeometry(26, 9.5),
-        new THREE.MeshToonMaterial({
-          map: stoneMap,
-          color: 0xeee2ce,
-          gradientMap: getAnimeToonRamp(),
-          emissive: new THREE.Color(0xeee2ce),
-          emissiveMap: stoneMap,
-          emissiveIntensity: 0.14,
-        })
-      );
-      quay.rotation.x = -Math.PI / 2;
-      quay.position.set(0, 0, 1.9);
-      quay.receiveShadow = true;
-      g.add(quay);
-
-      // Flowing shimmering GLSL cel-shaded twilight river stretching beyond the stone arch!
-      const riverFx = createTwilightRiverShader(96, 62);
-      riverFx.mesh.position.set(0, -0.06, -32.8);
-      g.add(riverFx.mesh);
-      this.dynamicUpdaters.push((t) => riverFx.update(t));
-
-      // Layered misty distant alpine mountain silhouettes visible cleanly through the stone bridge arch
-      const buildMistyRidge = (width, maxH, zPos, hexCol, opacity, seed) => {
-        const segs = 36;
-        const geo = new THREE.PlaneGeometry(width, maxH, segs, 2);
-        const pos = geo.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i);
-          const y = pos.getY(i);
-          if (y > 0) {
-            const nx = x / (width * 0.5);
-            const hFactor =
-              0.38 +
-              0.34 * Math.abs(Math.sin(nx * 4.5 + seed)) +
-              0.22 * Math.cos(nx * 9.2 - seed * 1.3) +
-              0.12 * Math.sin(nx * 15.0 + seed * 0.7);
-            pos.setY(i, Math.max(0.25, hFactor * maxH));
-          } else {
-            pos.setY(i, -0.4);
-          }
-        }
-        geo.computeVertexNormals();
-        const mat = new THREE.MeshBasicMaterial({
-          color: hexCol,
-          transparent: true,
-          opacity,
-          depthWrite: false,
-        });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(0, -0.05, zPos);
-        return mesh;
-      };
-      g.add(buildMistyRidge(68, 5.2, -34, 0x6c6588, 0.72, 0.9));
-      g.add(buildMistyRidge(76, 7.6, -46, 0x9b7e96, 0.52, 2.4));
-
-      // Real Meshy 3D Anime Props framing the cinematic confrontation
-      this._placeGlbProp(g, gen, 'prop_stone_bridge', 3.4, [0.0, -0.05, -6.4], 0.08);
-      this._placeGlbProp(g, gen, 'prop_watchtower', 6.8, [-5.6, -0.08, -7.8], 0.35);
-      this._placeGlbProp(g, gen, 'prop_watchtower', 6.2, [5.8, -0.08, -8.2], -0.4);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.4, [-3.8, -0.05, -5.2], 0.8);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.8, [4.1, -0.05, -5.6], -1.1);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 4.6, [-7.2, -0.05, -4.4], 2.1);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 4.9, [7.0, -0.05, -4.6], 1.4);
-
-      // Ornate wrought-iron braziers with custom GLSL swaying cel flames & rising embers!
-      this._placeBrazierWithFlame(g, gen, [-2.15, 0, -2.25], 1.25, true);
-      this._placeBrazierWithFlame(g, gen, [2.15, 0, -2.25], 1.25, true);
-
-      // Wind-waving Frost-Crow & Tidalbreak banners (zero stiff boxes!)
-      this._placeWavingBanner(g, [-3.15, 0, -3.1], '#275498', '#f2cc6c');
-      this._placeWavingBanner(g, [3.15, 0, -3.1], '#9a262c', '#f2cc6c');
-    } else if (key === 'camp') {
-      // Nighttime Frost-Crow Camp with central GLSL cel campfire, watchtower & pine trees
-      g.add(makeToonGround('grass', 12, 0x90a48a));
-      this._placeBrazierWithFlame(g, gen, [0, 0, -2.1], 1.15, true);
-      this._placeGlbProp(g, gen, 'prop_watchtower', 6.5, [-5.2, 0, -7.2], 0.45);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.6, [-3.6, 0, -4.6], 0.4);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.8, [3.8, 0, -4.8], -0.9);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 6.2, [0.8, 0, -7.8], 1.7);
-      this._placeWavingBanner(g, [-2.6, 0, -2.9], '#275498', '#f2cc6c');
-      this._placeWavingBanner(g, [2.6, 0, -2.9], '#275498', '#f2cc6c');
-    } else if (key === 'snow') {
-      // Frostspine Alpine Pass with snow skybox, castle keep, watchtowers, snow pines & braziers
-      g.add(makeToonGround('snow', 12, 0xf2f7ff));
-      this._placeGlbProp(g, gen, 'prop_castle_keep', 8.5, [0.4, -0.1, -11.5], 0.1);
-      this._placeGlbProp(g, gen, 'prop_watchtower', 6.4, [-4.8, 0, -6.5], 0.35);
-      this._placeGlbProp(g, gen, 'prop_watchtower', 6.4, [5.0, 0, -6.8], -0.35);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.4, [-3.2, 0, -4.4], 0.7);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.0, [3.6, 0, -4.6], -1.2);
-      this._placeBrazierWithFlame(g, gen, [-2.2, 0, -2.2], 1.25, true);
-      this._placeBrazierWithFlame(g, gen, [2.2, 0, -2.2], 1.25, true);
-      this._placeWavingBanner(g, [-3.1, 0, -3.0], '#275498', '#e6f0ff');
-
-      // Drifting anime snowflakes
-      const sCount = 120;
-      const sGeo = new THREE.BufferGeometry();
-      const sPos = new Float32Array(sCount * 3);
-      for (let i = 0; i < sCount; i++) {
-        sPos[i * 3] = (Math.random() - 0.5) * 14;
-        sPos[i * 3 + 1] = Math.random() * 6;
-        sPos[i * 3 + 2] = (Math.random() - 0.5) * 10;
-      }
-      sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-      const snowPts = new THREE.Points(
-        sGeo,
-        new THREE.PointsMaterial({ color: 0xffffff, size: 0.08, transparent: true, opacity: 0.85 })
-      );
-      g.add(snowPts);
-      this.dynamicUpdaters.push((t, dt) => {
-        const p = sGeo.attributes.position;
-        for (let i = 0; i < sCount; i++) {
-          let y = p.getY(i) - dt * 0.9;
-          let x = p.getX(i) + Math.sin(t + i) * dt * 0.35;
-          if (y < 0) y = 5.8;
-          p.setXYZ(i, x, y, p.getZ(i));
-        }
-        p.needsUpdate = true;
-      });
-    } else if (key === 'castle') {
-      // White-Obsidian Royal Eclipse Great Hall with crimson carpet, castle keep & glowing braziers
-      g.add(makeToonGround('castle', 10, 0xd8d0dc));
-      const carpet = new THREE.Mesh(
-        new THREE.BoxGeometry(2.8, 0.025, 18),
-        new THREE.MeshToonMaterial({ color: 0x8e1e2c, gradientMap: getAnimeToonRamp() })
-      );
-      carpet.position.set(0, 0.015, -2);
-      const goldEdge = new THREE.Mesh(
-        new THREE.BoxGeometry(3.05, 0.018, 18),
-        new THREE.MeshToonMaterial({ color: 0xefc65c, gradientMap: getAnimeToonRamp() })
-      );
-      goldEdge.position.set(0, 0.01, -2);
-      g.add(goldEdge, carpet);
-
-      this._placeGlbProp(g, gen, 'prop_castle_keep', 10.2, [0, 0, -11.5], 0);
-      this._placeBrazierWithFlame(g, gen, [-2.2, 0, -2.4], 1.35, true);
-      this._placeBrazierWithFlame(g, gen, [2.2, 0, -2.4], 1.35, true);
-      this._placeBrazierWithFlame(g, gen, [-3.0, 0, -5.8], 1.35, false);
-      this._placeBrazierWithFlame(g, gen, [3.0, 0, -5.8], 1.35, false);
-      this._placeWavingBanner(g, [-3.2, 0, -3.4], '#8f1f2b', '#f2cc6c');
-      this._placeWavingBanner(g, [3.2, 0, -3.4], '#8f1f2b', '#f2cc6c');
-    } else {
-      // White-Elm Sunlit Woodland Road (Breath of the Wild / Genshin vibe)
-      g.add(makeToonGround('grass', 12, 0xd8f0c8));
-      this._placeGlbProp(g, gen, 'prop_stone_bridge', 3.0, [0.2, -0.05, -7.2], 0.12);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.8, [-3.4, 0, -3.8], 0.4);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 6.2, [3.6, 0, -4.1], -0.9);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.2, [-5.4, 0, -6.5], 1.8);
-      this._placeGlbProp(g, gen, 'prop_pine_tree', 5.5, [5.6, 0, -6.4], -2.0);
-      this._placeGlbProp(g, gen, 'prop_watchtower', 6.4, [4.6, 0, -9.8], -0.5);
-    }
+    this.rim.intensity = th.rimI;
+    return key;
   }
 
   clearActors() {
     for (const s of ['L', 'R']) {
       if (this.actors[s]) {
+        this.actors[s].cancelled = true;
         this.scene.remove(this.actors[s].wrap);
         this.actors[s] = null;
       }
@@ -402,23 +302,38 @@ export class Cutscene3DStage {
   setSpeaker(slot, name, expr = 'normal', isNarrator = false) {
     if (isNarrator || !name) {
       this.activeSlot = null;
-      this._updateShot('two_shot');
+      this.targetCamPos.set(0, 1.38, 5.15);
+      this.targetCamLook.set(0, 1.08, 0.0);
       return;
     }
 
     const existing = this.actors[slot];
     if (!existing || existing.name !== name) {
-      if (existing) this.scene.remove(existing.wrap);
+      if (existing) {
+        existing.cancelled = true;
+        this.scene.remove(existing.wrap);
+      }
       const desc = resolveActorDescriptor(name);
       const wrap = new THREE.Group();
-      // Spacious Fire Emblem: Three Houses dialogue spacing (~3.3 units apart — zero face-to-face crowding!)
-      const baseX = slot === 'L' ? -1.62 : 1.62;
+      // Spacious Fire Emblem: Three Houses dialogue spacing (~3.04 units apart, natural conversational turn)
+      const baseX = slot === 'L' ? -1.52 : 1.52;
       const baseZ = 0.0;
       wrap.position.set(baseX, 0, baseZ);
-      wrap.rotation.y = slot === 'L' ? Math.PI * 0.24 : -Math.PI * 0.24;
+      wrap.rotation.y = slot === 'L' ? Math.PI * 0.22 : -Math.PI * 0.22;
 
-      const rig = buildRealisticHumanoid3D(desc, { dismounted: true });
+      // Always UNARMED (`hideWeapon: true`) during story dialogue — relaxed open hands & natural conversation!
+      const rig = buildRealisticHumanoid3D(desc, { dismounted: true, hideWeapon: true });
       wrap.add(rig.root);
+
+      // Soft radial foot contact shadow disc to anchor the 3D hero smoothly onto the 2D painted road/floor
+      const sh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.46, 24),
+        new THREE.MeshBasicMaterial({ color: 0x0a0812, transparent: true, opacity: 0.28, depthWrite: false })
+      );
+      sh.rotation.x = -Math.PI / 2;
+      sh.position.y = 0.01;
+      wrap.add(sh);
+
       this.scene.add(wrap);
 
       const rec = {
@@ -435,6 +350,7 @@ export class Cutscene3DStage {
       this.actors[slot] = rec;
 
       tryUpgradeRigWithGlb(rig, desc, wrap, {
+        hideWeapon: true,
         isCancelled: () => rec.cancelled || this.actors[slot] !== rec,
       });
     }
@@ -446,28 +362,21 @@ export class Cutscene3DStage {
       act.animT = 0;
     }
 
-    // Calm, steady dignified medium-wide master shot (ZERO dizzying line-by-line camera cuts!)
-    // Only shifts subtly by ±0.18m toward the speaking character so both heroes & scenery stay serenely composed!
+    // Calm, dignified steady medium-wide master framing showcasing both unarmed heroes & Nano 2D scenic backdrop!
     const hasBoth = !!(this.actors.L && this.actors.R);
     if (!hasBoth) {
-      const sx = slot === 'L' ? -0.95 : 0.95;
-      this.targetCamPos.set(sx * 0.45, 1.46, 5.15);
-      this.targetCamLook.set(sx * 0.68, 1.14, 0.0);
+      const sx = slot === 'L' ? -0.88 : 0.88;
+      this.targetCamPos.set(sx * 0.42, 1.38, 4.95);
+      this.targetCamLook.set(sx * 0.62, 1.08, 0.0);
     } else {
-      const biasX = slot === 'L' ? -0.22 : 0.22;
-      this.targetCamPos.set(biasX, 1.48, 5.55);
-      this.targetCamLook.set(biasX * 0.65, 1.12, 0.0);
+      const biasX = slot === 'L' ? -0.18 : 0.18;
+      this.targetCamPos.set(biasX, 1.38, 5.15);
+      this.targetCamLook.set(biasX * 0.6, 1.08, 0.0);
     }
   }
 
   triggerDramaPulse() {
     this.dramaPulse = 1.0;
-  }
-
-  _updateShot(mode) {
-    this.shotMode = mode;
-    this.targetCamPos.set(0, 1.48, 5.55);
-    this.targetCamLook.set(0, 1.12, 0.0);
   }
 
   start() {
@@ -482,18 +391,16 @@ export class Cutscene3DStage {
       this.t += dt;
 
       if (this.dramaPulse > 0) this.dramaPulse = Math.max(0, this.dramaPulse - dt * 0.85);
-      const dramaPush = Math.sin(this.dramaPulse * Math.PI) * 0.48;
+      const dramaPush = Math.sin(this.dramaPulse * Math.PI) * 0.42;
 
       this.camPos.lerp(this.targetCamPos, Math.min(1, dt * 2.4));
       this.camLook.lerp(this.targetCamLook, Math.min(1, dt * 2.8));
       this.cam.position.set(
-        this.camPos.x + Math.sin(this.t * 0.42) * 0.035,
-        this.camPos.y + Math.cos(this.t * 0.35) * 0.016,
+        this.camPos.x + Math.sin(this.t * 0.42) * 0.025,
+        this.camPos.y + Math.cos(this.t * 0.35) * 0.012,
         this.camPos.z - dramaPush
       );
       this.cam.lookAt(this.camLook);
-
-      for (const fn of this.dynamicUpdaters) fn(this.t, dt);
 
       for (const s of ['L', 'R']) {
         const a = this.actors[s];
@@ -503,9 +410,9 @@ export class Cutscene3DStage {
         const pose = isSpeaking ? (a.emotion === 'normal' ? 'talk' : a.emotion) : 'idle';
         const stepOffset =
           isSpeaking && a.emotion === 'angry'
-            ? (s === 'L' ? 0.14 : -0.14)
+            ? (s === 'L' ? 0.12 : -0.12)
             : isSpeaking && (a.emotion === 'surprised' || a.emotion === 'hurt')
-              ? (s === 'L' ? -0.14 : 0.14)
+              ? (s === 'L' ? -0.12 : 0.12)
               : 0;
         a.wrap.position.x += (a.baseX + stepOffset - a.wrap.position.x) * Math.min(1, dt * 6);
 
@@ -518,7 +425,9 @@ export class Cutscene3DStage {
         }
       }
 
-      this.composer.render();
+      this._drawParticles(dt);
+      this.R.clear();
+      this.R.render(this.scene, this.cam);
     };
     tick();
   }
@@ -534,8 +443,6 @@ export class Cutscene3DStage {
   dispose() {
     this.stop();
     if (this.ro) this.ro.disconnect();
-    if (this.envHandle) this.envHandle.dispose();
-    if (this.composer) this.composer.dispose();
     if (this.R) this.R.dispose();
   }
 }

@@ -15,6 +15,14 @@ const glbProbeCache = new Map();
 const availableUnitModels = new Set(assetManifest.unitModels || []);
 let sharedLoader = null;
 
+/* Check whether a character has a dedicated standalone full-outfit rigged GLB for a given skin/outfit ID */
+export function hasUnitSkinGlb(unitOrId, outfitId) {
+  if (!outfitId || outfitId === 'trainee') return true;
+  const cid = typeof unitOrId === 'string' ? unitOrId : canonIdOf(unitOrId);
+  if (!cid) return false;
+  return availableUnitModels.has(`${cid}_${outfitId}`);
+}
+
 /* Plan A Locked Default: 100% Pure Japanese Cel-Shaded Anime + Fine Skeletal Outline */
 let currentRenderStyle = 'anime_cel';
 
@@ -1051,10 +1059,11 @@ export function buildRealisticHumanoid3D(u, opts = {}) {
     leftArm.add(shield);
   }
 
-  // Attach initial equipped 3D weapon via WeaponAttachmentSystem
+  // Attach initial equipped 3D weapon via WeaponAttachmentSystem (skipped when hideWeapon is true for unarmed cutscenes!)
   const eqId = getEquippedWeaponId(u);
   const upLv = (u.wup && u.wup[eqId]) || 0;
-  const attachedWeapon = WeaponAttachmentSystem.attach(root, eqId, upLv, { scale: 1.0 });
+  const hideWeapon = !!opts.hideWeapon;
+  const attachedWeapon = hideWeapon ? null : WeaponAttachmentSystem.attach(root, eqId, upLv, { scale: 1.0 });
 
   // Collect standard meshes for hit-flash / greyed-out done state
   const meshes = [];
@@ -1084,6 +1093,7 @@ export function buildRealisticHumanoid3D(u, opts = {}) {
     weaponId: eqId,
     upgradeLevel: upLv,
     weaponType: (WP[eqId] && WP[eqId].t) || 'sword',
+    unarmed: hideWeapon,
     attachedWeapon,
     outfitId: outfitCfg.id,
     meshes,
@@ -1096,6 +1106,10 @@ export function buildRealisticHumanoid3D(u, opts = {}) {
       this.weaponId = weaponId;
       this.upgradeLevel = upgradeLv;
       this.weaponType = (WP[weaponId] && WP[weaponId].t) || 'sword';
+      if (this.unarmed) {
+        this.attachedWeapon = null;
+        return;
+      }
       this.attachedWeapon = WeaponAttachmentSystem.attach(targetRoot, weaponId, upgradeLv, { scale: 1.0 });
     },
   };
@@ -1255,92 +1269,10 @@ export function updateProceduralRigPose(rig, state, t, animT = 0, animDur = 0.5,
   return hover;
 }
 
-/* Build an asymmetrical heraldic cloak / shoulder mantle / house-crest attachment for GLB skins */
-function attachGlbOutfitOverlay(model, outfitCfg) {
-  // Remove previous outfit overlay if any
-  const prev = model.getObjectByName('glbOutfitOverlay');
-  if (prev && prev.parent) prev.parent.remove(prev);
-
-  const pal = outfitCfg && outfitCfg.palette;
-  // External Meshy GLBs already feature sculpted armor/fur collars; apply custom heraldic cloak overlay only for explicit cosmetic skins
-  if (!pal || outfitCfg.id === 'trainee' || outfitCfg.id === 'promoted') return;
-
-  // Attach to Spine02 / upper torso bone so it moves with breathing & combat swings
-  let spine = null;
-  model.traverse((o) => {
-    if (!spine && o.isBone && /^(mixamorig:?)?(Spine02|Spine2|Spine01|Spine)$/i.test(o.name)) {
-      spine = o;
-    }
-  });
-  const anchor = spine || model;
-  model.updateMatrixWorld(true);
-  const aScale = new THREE.Vector3(1, 1, 1);
-  const mScale = new THREE.Vector3(1, 1, 1);
-  anchor.getWorldScale(aScale);
-  model.getWorldScale(mScale);
-  const rel = aScale.y > 0.0001 ? mScale.y / aScale.y : 1;
-
-  const grp = new THREE.Group();
-  grp.name = 'glbOutfitOverlay';
-  grp.scale.setScalar(rel);
-
-  const capeMat = makeMat(pal.cape || '#264982', { roughness: 0.62, metalness: 0.08, doubleSide: true });
-  const trimMat = makeMat(pal.trim || '#e6be58', {
-    roughness: 0.22,
-    metalness: 0.88,
-    emissive: pal.glowTrim || '#000000',
-    emissiveIntensity: pal.glowTrim ? 0.45 : 0,
-  });
-
-  // Asymmetrical flowing heraldic half-mantle draped from left shoulder across back
-  const cLen = (pal.capeScale || 1.25) * 0.88;
-  const capeGeo = new THREE.PlaneGeometry(0.56, cLen, 5, 8);
-  const cp = capeGeo.attributes.position;
-  for (let i = 0; i < cp.count; i++) {
-    const cy = cp.getY(i);
-    const cx = cp.getX(i);
-    const frac = (cLen * 0.5 - cy) / cLen;
-    // Asymmetrical diagonal cut at hem
-    const asymDrop = (cx > 0 ? 0.14 : -0.06) * frac;
-    cp.setX(i, cx * (0.65 + frac * 0.65) + frac * 0.08);
-    cp.setY(i, cy - asymDrop);
-    cp.setZ(i, -0.14 - Math.sin(frac * Math.PI) * 0.08 - frac * 0.12);
-  }
-  capeGeo.computeVertexNormals();
-  const capeMesh = new THREE.Mesh(capeGeo, capeMat);
-  capeMesh.position.set(0.02, 0.14 - cLen * 0.5, -0.04);
-  capeMesh.castShadow = true;
-  grp.add(capeMesh);
-
-  // Embossed house-crest brooch & asymmetrical ornate shoulder guard on left shoulder
-  const pauldron = new THREE.Mesh(
-    new THREE.SphereGeometry(0.115, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62),
-    trimMat
-  );
-  pauldron.scale.set(1.25, 0.82, 1.12);
-  pauldron.position.set(-0.23, 0.17, 0.0);
-  pauldron.rotation.z = 0.36;
-  pauldron.castShadow = true;
-  grp.add(pauldron);
-
-  const crestMedallion = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), trimMat);
-  crestMedallion.scale.set(1, 1.35, 0.4);
-  crestMedallion.position.set(-0.14, 0.14, 0.14);
-  grp.add(crestMedallion);
-
-  if (pal.furTrim) {
-    const furCollar = new THREE.Mesh(
-      new THREE.TorusGeometry(0.19, 0.055, 8, 18),
-      makeMat(pal.furTrim, { roughness: 0.92, metalness: 0.0 })
-    );
-    furCollar.rotation.x = Math.PI / 2;
-    furCollar.position.set(0, 0.2, -0.01);
-    grp.add(furCollar);
-  }
-
-  grp.userData.capeMesh = capeMesh;
-  anchor.add(grp);
-}
+/* Standalone Full-GLB Outfit System:
+ * ZERO cheap procedural floating shoulder balls, chest rhombuses, or cardboard plane capes!
+ * Real skins load complete standalone rigged GLBs (`public/assets/models/units/<unitId>_<skinId>.glb`).
+ */
 
 /* Capture Mixamo bone references & rest quaternions for live procedural skeletal animation on GLBs */
 function collectGlbBones(model) {
@@ -1414,7 +1346,7 @@ function collectGlbBones(model) {
  * 2) Meshy lite-rig SkinnedMesh hand geometry (626 vertices skinned to mixamorig:RightHand) via C1-continuous cylindrical fist curl!
  * Result: genuine 5-finger closed fist gripping the weapon hilt with thumb locked over the knuckles!
  */
-function curlGlbHandGeometry(model, leftFullGrip = false) {
+function curlGlbHandGeometry(model, leftFullGrip = false, unarmed = false) {
   const curledFlag = '_handGripCurled';
   model.traverse((o) => {
     if (!o.isSkinnedMesh || !o.geometry || !o.skeleton || o.userData[curledFlag]) return;
@@ -1449,8 +1381,8 @@ function curlGlbHandGeometry(model, leftFullGrip = false) {
       const sign = isRight ? 1 : -1; // RightHand inner palm = -X; LeftHand inner palm = +X
       const cx = -0.023 * sign; // exact hollow center of fist along palm normal
       const cy = 0.091; // MCP knuckle line along bone +Y
-      const curlRadiusDiv = gripStrength > 0.8 ? 0.0285 : 0.056;
-      const maxTheta = gripStrength > 0.8 ? Math.PI * 1.32 : Math.PI * 0.42;
+      const curlRadiusDiv = gripStrength > 0.8 ? 0.0285 : gripStrength > 0.35 ? 0.056 : 0.082;
+      const maxTheta = gripStrength > 0.8 ? Math.PI * 1.32 : gripStrength > 0.35 ? Math.PI * 0.42 : Math.PI * 0.24;
 
       for (let i = 0; i < pos.count; i++) {
         let w = 0;
@@ -1513,9 +1445,15 @@ function curlGlbHandGeometry(model, leftFullGrip = false) {
       }
     };
 
-    // Always full 5-finger fist curl on RightHand; full bow-grip or natural relaxed half-curl on LeftHand
-    curlHand(rhIdx, true, 1.0);
-    curlHand(lhIdx, false, leftFullGrip ? 1.0 : 0.45);
+    // When unarmed (cutscenes), keep both hands naturally relaxed & softly open (NEVER clenched fists!)
+    if (unarmed) {
+      curlHand(rhIdx, true, 0.24);
+      curlHand(lhIdx, false, 0.24);
+    } else {
+      // Always full 5-finger fist curl on RightHand; full bow-grip or natural relaxed half-curl on LeftHand
+      curlHand(rhIdx, true, 1.0);
+      curlHand(lhIdx, false, leftFullGrip ? 1.0 : 0.45);
+    }
     pos.needsUpdate = true;
     if (norm) norm.needsUpdate = true;
   });
@@ -1586,70 +1524,88 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
   if (rig.glbRoot) rig.glbRoot.rotation.x = 0;
 
   const wp = rig.weaponType || 'sword';
-  const isPolearm = wp === 'lance' || wp === 'staff' || wp === 'anima' || wp === 'light';
-  const isBow = wp === 'bow';
-  const isAxe = wp === 'axe';
+  const isUnarmed = !!rig.unarmed;
+  const isPolearm = !isUnarmed && (wp === 'lance' || wp === 'staff' || wp === 'anima' || wp === 'light');
+  const isBow = !isUnarmed && wp === 'bow';
+  const isAxe = !isUnarmed && wp === 'axe';
 
-  // Apply 5-finger Mixamo bone curl if skeleton has finger bones
-  applyMixamoFingerCurl(bones, isBow ? 0.45 : 1.0, isBow ? 1.0 : 0.35);
+  // Apply 5-finger Mixamo bone curl if skeleton has finger bones (relaxed natural open fingers when unarmed!)
+  if (isUnarmed) {
+    applyMixamoFingerCurl(bones, 0.22, 0.22);
+  } else {
+    applyMixamoFingerCurl(bones, isBow ? 0.45 : 1.0, isBow ? 1.0 : 0.35);
+  }
 
   const phase = t * 2.5 + phaseOffset;
   const br = grey ? 0 : Math.sin(phase) * 0.028;
   const brSlow = grey ? 0 : Math.sin(phase * 0.5) * 0.032;
 
-  // === BASELINE HEROIC MARTIAL STANCE (Completely eliminates stiff A-pose!) ===
-  // Subtle contrapposto hip turn + unlocked knees + shoulders relaxed + weapon poised naturally
-  applyCharDelta(bones, 'hips', 0.02, -0.14, 0);
-  applyCharDelta(bones, 'spine', 0.03 + br * 0.6, 0.06, 0);
-  applyCharDelta(bones, 'spine1', br * 0.5, 0.04, 0);
-  applyCharDelta(bones, 'spine2', -0.02 + br * 0.4, 0.06 + brSlow * 0.5, 0);
-  applyCharDelta(bones, 'neck', -br * 0.3, -0.03, 0);
-  applyCharDelta(bones, 'head', -br * 0.3, 0.05 + Math.sin(phase * 0.42) * 0.045, 0);
+  // === BASELINE HEROIC STANCE (Completely eliminates stiff A-pose!) ===
+  // Subtle contrapposto hip turn + unlocked knees + shoulders relaxed
+  applyCharDelta(bones, 'hips', 0.02, isUnarmed ? -0.08 : -0.14, 0);
+  applyCharDelta(bones, 'spine', 0.02 + br * 0.6, isUnarmed ? 0.04 : 0.06, 0);
+  applyCharDelta(bones, 'spine1', br * 0.5, 0.03, 0);
+  applyCharDelta(bones, 'spine2', -0.02 + br * 0.4, 0.04 + brSlow * 0.4, 0);
+  applyCharDelta(bones, 'neck', -br * 0.3, -0.02, 0);
+  applyCharDelta(bones, 'head', -br * 0.3, 0.04 + Math.sin(phase * 0.42) * 0.04, 0);
 
-  // Athletic martial stance legs (slight forward/back offset, knees gently unlocked — never stiff parallel tubes!)
-  applyCharDelta(bones, 'leftUpLeg', -0.09, 0.1, 0.04);
-  applyCharDelta(bones, 'leftLeg', 0.14, 0, 0);
-  applyCharDelta(bones, 'leftFoot', -0.05, 0, 0);
-  applyCharDelta(bones, 'rightUpLeg', 0.08, -0.08, -0.04);
-  applyCharDelta(bones, 'rightLeg', 0.1, 0, 0);
-  applyCharDelta(bones, 'rightFoot', -0.08, 0, 0);
+  // Natural stance legs (slight forward/back offset, knees gently unlocked — never stiff parallel tubes!)
+  applyCharDelta(bones, 'leftUpLeg', isUnarmed ? -0.05 : -0.09, 0.08, 0.03);
+  applyCharDelta(bones, 'leftLeg', isUnarmed ? 0.08 : 0.14, 0, 0);
+  applyCharDelta(bones, 'leftFoot', -0.04, 0, 0);
+  applyCharDelta(bones, 'rightUpLeg', isUnarmed ? 0.05 : 0.08, -0.06, -0.03);
+  applyCharDelta(bones, 'rightLeg', isUnarmed ? 0.07 : 0.1, 0, 0);
+  applyCharDelta(bones, 'rightFoot', -0.05, 0, 0);
 
-  // Drop shoulders & arms completely out of 35° A-pose into natural Fire Emblem hero stance!
-  if (isBow) {
-    // Archer ready stance: left arm holds bow comfortably angled down-forward, right arm relaxed near hip/quiver
-    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.08);
-    applyCharDelta(bones, 'leftArm', -0.32, 0.18, -0.34);
-    applyCharDelta(bones, 'leftForeArm', -0.28, 0.12, 0);
-    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.08);
-    applyCharDelta(bones, 'rightArm', 0.06 + br * 0.6, -0.12, 0.46);
-    applyCharDelta(bones, 'rightForeArm', -0.36, -0.1, 0);
+  // === ANATOMICALLY VERIFIED OUTWARD-ELBOW STANCES (ZERO chicken-wing inward elbow kink!) ===
+  // In Mixamo A-pose, forearm has +18 deg outward valgus; upper arm stays naturally outside shoulder
+  // while forearm applies counter-valgus (+0.52..0.66 right, -0.52..-0.58 left) so elbows ALWAYS point outward/back!
+  if (isUnarmed) {
+    // Graceful relaxed unarmed conversation stance: natural hanging arms, soft elbows outside torso
+    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.04);
+    applyCharDelta(bones, 'leftArm', 0.02 - br * 0.3, 0.04, -0.16);
+    applyCharDelta(bones, 'leftForeArm', -0.14, 0.04, -0.52);
+    applyCharDelta(bones, 'leftHand', 0.04, 0, 0.04);
+    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.04);
+    applyCharDelta(bones, 'rightArm', 0.02 + br * 0.3, -0.04, 0.16);
+    applyCharDelta(bones, 'rightForeArm', -0.14, -0.04, 0.52);
+    applyCharDelta(bones, 'rightHand', 0.04, 0, -0.04);
+  } else if (isBow) {
+    // Archer ready stance: left arm naturally outward holding bow, right arm relaxed at side
+    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.04);
+    applyCharDelta(bones, 'leftArm', -0.18, 0.1, -0.08);
+    applyCharDelta(bones, 'leftForeArm', -0.28, 0.08, -0.44);
+    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.04);
+    applyCharDelta(bones, 'rightArm', 0.04 + br * 0.4, -0.06, 0.12);
+    applyCharDelta(bones, 'rightForeArm', -0.22, -0.04, 0.54);
   } else if (isPolearm) {
-    // Royal guard upright lance / sage staff hold
-    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.08);
-    applyCharDelta(bones, 'leftArm', 0.04, 0.08, -0.44);
-    applyCharDelta(bones, 'leftForeArm', -0.26, 0.1, 0);
-    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.08);
-    applyCharDelta(bones, 'rightArm', -0.42 + br * 0.5, -0.1, 0.34);
-    applyCharDelta(bones, 'rightForeArm', -0.78, -0.12, 0);
-    applyCharDelta(bones, 'rightHand', 0.15, 0, -0.08);
+    // Royal Knight Lance / Sage Staff Stance: elbow cleanly OUTSIDE ribs, forearm poised forward-right, lance upright!
+    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.04);
+    applyCharDelta(bones, 'leftArm', 0.04, 0.04, -0.1);
+    applyCharDelta(bones, 'leftForeArm', -0.24, 0.06, -0.56);
+    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.04);
+    applyCharDelta(bones, 'rightArm', -0.08 + br * 0.4, -0.06, 0.02);
+    applyCharDelta(bones, 'rightForeArm', -0.52 + br * 0.3, -0.04, 0.66);
+    applyCharDelta(bones, 'rightHand', -0.18, 0.0, -0.08);
   } else if (isAxe) {
-    // Heavy warrior battle-axe stance: firm lower grip braced forward-outward
-    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.08);
-    applyCharDelta(bones, 'leftArm', -0.16, 0.14, -0.42);
-    applyCharDelta(bones, 'leftForeArm', -0.48, 0.18, 0);
-    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.08);
-    applyCharDelta(bones, 'rightArm', -0.22 + br * 0.6, -0.18, 0.36);
-    applyCharDelta(bones, 'rightForeArm', -0.52, -0.14, 0);
-    applyCharDelta(bones, 'rightHand', 0.18, 0, 0);
+    // Heavy Warrior Battle-Axe Stance: wide heroic shoulders, axe angled cleanly down-right
+    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.04);
+    applyCharDelta(bones, 'leftArm', 0.04, 0.04, -0.08);
+    applyCharDelta(bones, 'leftForeArm', -0.26, 0.06, -0.56);
+    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.04);
+    applyCharDelta(bones, 'rightArm', 0.04 + br * 0.4, -0.06, 0.04);
+    applyCharDelta(bones, 'rightForeArm', -0.34 + br * 0.3, -0.04, 0.58);
+    applyCharDelta(bones, 'rightHand', 0.22, 0.0, 0.04);
   } else {
-    // Signature Fire Emblem Knight / Lord Sword Stance (relaxed natural arms close to body, blade poised forward!)
-    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.1);
-    applyCharDelta(bones, 'leftArm', 0.04 - br * 0.4, 0.14, -0.56);
-    applyCharDelta(bones, 'leftForeArm', -0.44, 0.24, 0);
-    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.1);
-    applyCharDelta(bones, 'rightArm', -0.28 + br * 0.7, 0.12, 0.52);
-    applyCharDelta(bones, 'rightForeArm', -0.68 + br * 0.5, 0.22, 0);
-    applyCharDelta(bones, 'rightHand', 0.28, -0.18, -0.12);
+    // Signature Fire Emblem: Three Houses Hero Sword Stance (exact Ref 2 anatomy!)
+    // Right arm hangs relaxed & slightly out, elbow cleanly outward, longsword angled heroically down-right!
+    applyCharDelta(bones, 'leftShoulder', 0, 0, -0.04);
+    applyCharDelta(bones, 'leftArm', 0.06 - br * 0.3, 0.04, -0.1);
+    applyCharDelta(bones, 'leftForeArm', -0.22, 0.06, -0.58);
+    applyCharDelta(bones, 'rightShoulder', 0, 0, 0.04);
+    applyCharDelta(bones, 'rightArm', 0.08 + br * 0.4, -0.05, 0.06);
+    applyCharDelta(bones, 'rightForeArm', -0.24 + br * 0.3, -0.04, 0.56);
+    applyCharDelta(bones, 'rightHand', 0.32, 0.06, 0.04);
   }
 
   // === DYNAMIC FULL-BODY STATE OVERRIDES ===
@@ -1811,31 +1767,67 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
     applyCharDelta(bones, 'leftUpLeg', -0.35 * d, 0, 0.15 * d);
     applyCharDelta(bones, 'leftLeg', 0.45 * d, 0, 0);
   } else if (state === 'talk' || state === 'normal') {
-    applyCharDelta(bones, 'head', Math.sin(t * 3.0 + phaseOffset) * 0.05, Math.sin(t * 1.35) * 0.06, 0);
-    applyCharDelta(bones, 'leftArm', -0.24 + Math.sin(t * 2.4) * 0.08, 0.16, -0.42);
-    applyCharDelta(bones, 'leftForeArm', -0.58, 0.2, 0);
+    const speakWave = Math.sin(t * 2.7 + phaseOffset);
+    const speakWave2 = Math.cos(t * 1.9 + phaseOffset);
+    applyCharDelta(bones, 'spine', 0.04, speakWave2 * 0.05, 0);
+    applyCharDelta(bones, 'head', Math.sin(t * 3.1 + phaseOffset) * 0.055, speakWave2 * 0.075, speakWave * 0.03);
+    if (isUnarmed) {
+      // Natural expressive conversational gesture with outward elbow anatomy
+      applyCharDelta(bones, 'rightArm', -0.22 + speakWave * 0.08, -0.08, 0.08);
+      applyCharDelta(bones, 'rightForeArm', -0.58 + speakWave * 0.1, -0.08, 0.56);
+      applyCharDelta(bones, 'rightHand', 0.12 + speakWave * 0.08, 0.08, -0.06);
+      applyCharDelta(bones, 'leftArm', 0.0 + speakWave2 * 0.04, 0.06, -0.16);
+      applyCharDelta(bones, 'leftForeArm', -0.22, 0.06, -0.52);
+    } else {
+      applyCharDelta(bones, 'leftArm', -0.18 + Math.sin(t * 2.4) * 0.06, 0.08, -0.12);
+      applyCharDelta(bones, 'leftForeArm', -0.42, 0.08, -0.52);
+    }
   } else if (state === 'angry') {
-    const pulse = Math.sin(t * 4.8 + phaseOffset);
-    applyCharDelta(bones, 'spine', 0.12, 0.14, 0);
-    applyCharDelta(bones, 'rightArm', -0.68 + pulse * 0.12, -0.15, 0.34);
-    applyCharDelta(bones, 'rightForeArm', -0.65, -0.15, 0);
-    applyCharDelta(bones, 'leftArm', -0.42 + pulse * 0.1, 0.14, -0.38);
+    const pulse = Math.sin(t * 4.4 + phaseOffset);
+    applyCharDelta(bones, 'spine', 0.14, 0.12, 0);
+    applyCharDelta(bones, 'head', -0.04, -0.06, 0);
+    if (isUnarmed) {
+      // Emphatic leaning forward + open-hand gesture (outward elbows!)
+      applyCharDelta(bones, 'rightArm', -0.38 + pulse * 0.1, -0.1, 0.06);
+      applyCharDelta(bones, 'rightForeArm', -0.68 + pulse * 0.08, -0.08, 0.56);
+      applyCharDelta(bones, 'leftArm', -0.14 + pulse * 0.06, 0.1, -0.12);
+      applyCharDelta(bones, 'leftForeArm', -0.42, 0.08, -0.52);
+    } else {
+      applyCharDelta(bones, 'rightArm', -0.42 + pulse * 0.1, -0.1, 0.04);
+      applyCharDelta(bones, 'rightForeArm', -0.52, -0.08, 0.56);
+      applyCharDelta(bones, 'leftArm', -0.22 + pulse * 0.08, 0.08, -0.1);
+    }
   } else if (state === 'sad') {
     applyCharDelta(bones, 'spine', 0.14, 0, 0);
-    applyCharDelta(bones, 'head', 0.24, 0, 0);
+    applyCharDelta(bones, 'head', 0.24, 0.06, 0.05);
+    if (isUnarmed) {
+      applyCharDelta(bones, 'leftArm', -0.08, 0.1, -0.14);
+      applyCharDelta(bones, 'leftForeArm', -0.42, 0.12, -0.58);
+      applyCharDelta(bones, 'rightArm', -0.08, -0.1, 0.14);
+      applyCharDelta(bones, 'rightForeArm', -0.42, -0.12, 0.58);
+    }
   } else if (state === 'surprised') {
     applyCharDelta(bones, 'spine', -0.14, 0, 0);
     applyCharDelta(bones, 'head', -0.1, 0, 0);
-    applyCharDelta(bones, 'leftArm', -0.52, 0.12, -0.32);
-    applyCharDelta(bones, 'rightArm', -0.52, -0.12, 0.32);
+    applyCharDelta(bones, 'leftArm', -0.34, 0.08, -0.08);
+    applyCharDelta(bones, 'leftForeArm', -0.62, 0.08, -0.52);
+    applyCharDelta(bones, 'rightArm', -0.34, -0.08, 0.08);
+    applyCharDelta(bones, 'rightForeArm', -0.62, -0.08, 0.52);
   } else if (state === 'happy') {
-    applyCharDelta(bones, 'head', -0.06 + Math.sin(t * 4) * 0.05, 0, 0);
-    applyCharDelta(bones, 'leftArm', -0.36, 0.14, -0.4);
+    const cheer = Math.sin(t * 3.6 + phaseOffset);
+    applyCharDelta(bones, 'spine', -0.04, cheer * 0.05, 0);
+    applyCharDelta(bones, 'head', -0.06 + cheer * 0.05, 0, cheer * 0.04);
+    applyCharDelta(bones, 'leftArm', -0.2, 0.08, -0.12);
+    applyCharDelta(bones, 'leftForeArm', -0.48, 0.08, -0.52);
+    if (isUnarmed) {
+      applyCharDelta(bones, 'rightArm', -0.24 + cheer * 0.06, -0.08, 0.1);
+      applyCharDelta(bones, 'rightForeArm', -0.54, -0.08, 0.54);
+    }
   } else if (state === 'hurt') {
     applyCharDelta(bones, 'spine', 0.26, 0, 0);
     applyCharDelta(bones, 'head', 0.18, 0, 0);
-    applyCharDelta(bones, 'leftArm', -0.78, 0.38, -0.25);
-    applyCharDelta(bones, 'leftForeArm', -0.75, 0, 0);
+    applyCharDelta(bones, 'leftArm', -0.52, 0.2, -0.12);
+    applyCharDelta(bones, 'leftForeArm', -0.78, 0.16, -0.56);
   } else if (state === 'die') {
     const k = Math.min(1, animT / Math.max(0.1, animDur || 0.5));
     const e = k * k;
@@ -1845,33 +1837,38 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
     if (rig.glbRoot) rig.glbRoot.rotation.x = -e * 1.42;
   }
 
-  // Gentle wind flutter on GLB cloak overlay if present
-  const ov = rig.glbRoot && rig.glbRoot.getObjectByName('glbOutfitOverlay');
-  if (ov && ov.userData.capeMesh) {
-    ov.userData.capeMesh.rotation.x = 0.08 + Math.sin(t * 3.0 + phaseOffset) * 0.07;
-  }
-
   if (rig.attachedWeapon) {
     WeaponAttachmentSystem.updateAura(rig.attachedWeapon, t);
   }
 }
 
-/* Async GLB upgrade helper shared by Battlefield, Cutscene Stage, and Roster Showcase */
+/* Async GLB upgrade helper shared by Battlefield, Cutscene Stage, and Roster Showcase
+ * Supports true full-GLB standalone outfit swapping (`<unitId>_<outfitId>.glb`, e.g. `serena_promoted.glb`).
+ */
 export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   const styleMode = opts.renderStyle || currentRenderStyle;
   const cid = canonIdOf(u);
-  const cands = [cid, u.part, u.cls && artOf(u)].filter(Boolean);
+  const outfitCfg = getOutfitConfig(u, opts.outfit);
+  const skinGlbId = cid && outfitCfg && outfitCfg.id !== 'trainee' ? `${cid}_${outfitCfg.id}` : null;
+  const cands = [
+    skinGlbId && availableUnitModels.has(skinGlbId) ? skinGlbId : null,
+    cid,
+    u.part,
+    u.cls && artOf(u),
+  ].filter(Boolean);
   const gltf = await probeAndLoadUnitGlb(cands);
   if (!gltf) return false;
   if (opts.isCancelled && opts.isCancelled()) return false;
 
   // Use SkeletonUtils.clone so SkinnedMesh skeletons remain 100% independent across instances!
   const model = SkeletonUtils.clone(gltf.scene);
-  const outfitCfg = getOutfitConfig(u, opts.outfit);
   stylizeGlb(model, (TEAM[u.team] || TEAM.p).hex, outfitCfg, styleMode);
 
-  // Curl all 5 fingers of the RightHand (and LeftHand for bows) around the weapon grip BEFORE normalizing!
-  curlGlbHandGeometry(model, rig.weaponType === 'bow');
+  const hideWeapon = !!opts.hideWeapon || !!rig.unarmed;
+  rig.unarmed = hideWeapon;
+
+  // Curl fingers into weapon grip for battle/roster, OR keep softly open relaxed natural hands for unarmed cutscenes!
+  curlGlbHandGeometry(model, !hideWeapon && rig.weaponType === 'bow', hideWeapon);
 
   // Normalize external GLB strictly to 1.75-1.95 realistic 7.5-head height
   model.updateMatrixWorld(true);
@@ -1887,9 +1884,6 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
 
   // Collect full 20-bone Mixamo skeleton + rest world quaternions BEFORE swapping
   rig.glbBones = collectGlbBones(model);
-
-  // Attach asymmetrical heraldic cloak / crest overlay for non-default outfits/skins
-  attachGlbOutfitOverlay(model, outfitCfg);
 
   parentGroup.remove(rig.root);
   parentGroup.add(model);
@@ -1908,8 +1902,10 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
     }
   });
 
-  // Re-attach 3D weapon cleanly inside the curled 5-finger fist hollow!
-  rig.attachedWeapon = WeaponAttachmentSystem.attach(model, rig.weaponId, rig.upgradeLevel, { scale: 1.0 });
+  // Re-attach 3D weapon cleanly inside the curled 5-finger fist hollow (omitted during unarmed cutscenes!)
+  rig.attachedWeapon = hideWeapon
+    ? null
+    : WeaponAttachmentSystem.attach(model, rig.weaponId, rig.upgradeLevel, { scale: 1.0 });
 
   // Immediately apply heroic stance on frame 0 so A-pose NEVER flashes even for 1 frame!
   updateGlbBonePose(rig, 'idle', 0, 0, 0.5, 0, false);

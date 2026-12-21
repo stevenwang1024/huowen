@@ -14,23 +14,22 @@
 <!-- Subtle lazy 3D model loading toast -->
 <div class="glb-load-toast" id="glbLoadToast" aria-live="polite"></div>
 
-<!-- 3D Live Interactive Cutscene Stage (FE: Three Houses Steady Medium Framing + Bottom-Right Large Bust) -->
+<!-- Pure 2D Anime Cinematic Cutscene Stage (Nano 16:9 Painted Backdrop + Ambient Particles + 6-Expression Transparent Bust Portraits) -->
 <div class="vn" id="vn">
-  <div class="vn-stage3d" id="vnStage3d"></div>
   <div class="bg" id="vnBg"></div>
+  <canvas class="vn-fx-canvas" id="vnFxCanvas"></canvas>
   <div class="cg" id="vnCg"></div>
   <div class="vn-trim top"></div>
   <div class="vn-trim bot"></div>
   <div class="shade"></div>
+  <div class="vn-actors-2d" id="vnActors2d">
+    <div class="vn-slot left" id="vnSlotL"><canvas id="vnPorL" width="512" height="640"></canvas></div>
+    <div class="vn-slot right" id="vnSlotR"><canvas id="vnPorR" width="512" height="640"></canvas></div>
+  </div>
   <div class="vn-cinematic-dock">
     <div class="box" id="vnBox">
       <div class="nm-row"><div class="nm" id="vnNm"></div><span class="expr-badge" id="vnExprBadge"></span></div>
       <div id="vnTx"></div>
-    </div>
-    <div class="vn-inset-wrap" id="vnInsetWrap">
-      <div class="vn-bust-frame">
-        <canvas id="vnInset" width="420" height="516"></canvas>
-      </div>
     </div>
   </div>
   <div class="card" id="vnCard"></div>
@@ -62,33 +61,49 @@
   <div class="wm-shop-modal" id="wmShopModal"></div>
 </div>
 
-<!-- Visual 3D Console Fire Emblem Roster & Real-Time Dress-Up Sanctuary -->
+<!-- Fire Emblem: Three Houses 3-Column Classical Parchment Roster & Real-Time 3D Sanctuary -->
 <div class="roster3d" id="roster3d">
   <div class="r3-top">
-    <div class="r3-brand">
+    <div class="r3-ribbon-tag">
       <span class="r3-crest">❖</span>
-      <b id="r3Title">霜鸦骑团 · 军籍册与 3D 整备圣殿</b>
+      <b id="r3Title">装备与军团整备</b>
     </div>
     <div class="r3-res" id="r3Res"></div>
     <button id="r3GoBtn" class="r3-go">整备完毕 · 出击 ▶</button>
   </div>
-  <div class="r3-body">
-    <div class="r3-left">
-      <div class="r3-stage-host" id="r3StageHost"></div>
-      <div class="r3-cam-bar">
-        <span class="r3-hint">左键 360° 自由旋转与俯仰 · 滚轮缩放 · 右键调高度</span>
-      </div>
-      <div class="r3-hero-plate" id="r3HeroPlate"></div>
-    </div>
-    <div class="r3-right">
-      <div class="r3-strip" id="r3RosterStrip"></div>
-      <div class="r3-ledger">
-        <div class="r3-stats" id="r3Stats"></div>
-        <div class="r3-tabs" id="r3Tabs"></div>
+  <div class="r3-body fe3h-3col">
+    <!-- Left Column: Classical Parchment Unit Header + [E] Equipped Bar + Vertical Selectable Weapon/Action List -->
+    <div class="r3-col-left">
+      <div class="r3-unit-head" id="r3UnitHead"></div>
+      <div class="r3-parch-box">
+        <div class="r3-eq-banner" id="r3EqBanner"></div>
         <div class="r3-msg" id="r3Msg"></div>
         <div class="r3-tab-body" id="r3TabBody"></div>
       </div>
     </div>
+
+    <!-- Center Main Visual: Centered 3D Real-Time Dress-Up & Sculpted Weapon Stage -->
+    <div class="r3-left r3-col-center">
+      <div class="r3-stage-host" id="r3StageHost"></div>
+      <div class="r3-cam-bar">
+        <span class="r3-hint">左键 360° 自由旋转与俯仰 · 滚轮缩放 · ↑↓ 选择武器</span>
+      </div>
+      <div class="r3-hero-plate" id="r3HeroPlate"></div>
+    </div>
+
+    <!-- Right Column: FE3H Two-Column Classical Parchment Ally Roster (Eye-Strip Portraits + Quill Cursor) -->
+    <div class="r3-col-right">
+      <div class="r3-roster-parch">
+        <div class="r3-roster-hd"><span>霜鸦骑团 · 同伴名录</span><small>点击切换同伴</small></div>
+        <div class="r3-ally-grid" id="r3RosterStrip"></div>
+        <div class="r3-stats" id="r3Stats"></div>
+      </div>
+    </div>
+  </div>
+  <!-- Bottom Classical Purple-Gold FE3H Command Strip -->
+  <div class="r3-bot-bar">
+    <div class="r3-tabs" id="r3Tabs"></div>
+    <div class="r3-bot-tip">↑ / ↓ 选择行 · Enter 确认装备 · 点击右侧同伴秒切</div>
   </div>
 </div>
 
@@ -159,15 +174,29 @@
   <div class="lvl" id="lvl"><div class="box" id="lvb"></div></div>
   <div class="camp" id="camp"></div>
   <div class="title" id="title">
-    <div>
-      <h2>残冬之剑</h2>
-      <p>瓦 尔 德 兰 · 霜 鸦 骑 团</p>
-      <div class="pick" id="pDiff"></div>
-      <div class="pick" id="pMode"></div>
-      <div class="pick ch" id="pCh"></div>
-      <div class="title-btns">
-        <button id="bStart" disabled>开始征程 ▶</button>
-        <button id="bTitleWorld" disabled>瓦尔德兰大陆地图</button>
+    <div class="title-art" id="titleArt" style="background-image:url('assets/img/title_keyart.webp')"></div>
+    <canvas class="title-fx" id="titleFx"></canvas>
+    <div class="title-vignette"></div>
+    <div class="title-hero-dock">
+      <div class="title-emblem">
+        <div class="title-rule"><i></i><span>VALDERAN CHRONICLES · FROST-CROW ORDER</span><i></i></div>
+        <h1 class="title-logo" data-text="残冬之剑">残冬之剑</h1>
+        <div class="title-sub">SWORD OF LINGERING WINTER</div>
+      </div>
+      <div class="title-actions">
+        <button id="bStart" class="title-cta pri" disabled>✦ 开始新征程</button>
+        <button id="bTitleWorld" class="title-cta sec" disabled>❖ 继续征程 · 瓦尔德兰大地图</button>
+        <button id="bTitleChToggle" class="title-cta sub" type="button">章节选择 ▾</button>
+      </div>
+      <div class="title-micro-bar">
+        <span class="tm-lbl">难度</span>
+        <div class="pick micro" id="pDiff"></div>
+        <span class="tm-sep">◆</span>
+        <span class="tm-lbl">模式</span>
+        <div class="pick micro" id="pMode"></div>
+      </div>
+      <div class="title-ch-pop" id="titleChPop">
+        <div class="pick ch" id="pCh"></div>
       </div>
       <div class="ld" id="ld">正在载入素材…</div>
     </div>

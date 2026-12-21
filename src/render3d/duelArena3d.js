@@ -13,7 +13,7 @@ import { sfx, beep } from '../audio/sfx.js';
 
 /* Independent Fullscreen 3D Combat Duel Arena (strictly modeled after Fire Emblem: Three Houses 3:14 PM ref!)
  * - Zero cluttered battlefield trees, roofs, or bystanders blocking the camera
- * - 5.4-unit wide open arena with low ancient ruined stone walls, grass tufts, towering distant mountains & anime skybox
+ * - 5.5-unit wide open arena with low ancient ruined stone walls, grass tufts & clean anime skybox horizon
  * - Full-body sprint-in -> weapon-specific slash/thrust/cleave -> 3D crescent blade ribbon -> 80ms hit-stop
  *   -> huge glowing white floating damage numeral -> defender recoil/dodge/parry -> acrobatic leap back!
  */
@@ -21,41 +21,12 @@ import { sfx, beep } from '../audio/sfx.js';
 const DUEL_SPACING = 2.75; // Left at -2.75, Right at +2.75 -> 5.5 units apart!
 
 const ARENA_THEMES = {
-  grass: { sky: 'grass', ground: 'grass', groundTint: 0xc2d8a4, wallTint: 0xbcb6aa, fog: 0xb4d2ea, peakA: 0x6b7aa0, peakB: 0x8994b8, sun: 0xfff5e0 },
-  ford: { sky: 'ford', ground: 'stone', groundTint: 0xd8cbb4, wallTint: 0xb8ad9e, fog: 0xcabca8, peakA: 0x686e8a, peakB: 0x8d8296, sun: 0xffe4bc },
-  snow: { sky: 'snow', ground: 'snow', groundTint: 0xe6eff8, wallTint: 0x9aa4b2, fog: 0xc8dced, peakA: 0x6f86a4, peakB: 0xa4bcd4, sun: 0xf4faff },
-  desert: { sky: 'desert', ground: 'desert', groundTint: 0xe8cc94, wallTint: 0xc9ab78, fog: 0xe4cfa4, peakA: 0xa87c52, peakB: 0xc89e6e, sun: 0xfff0d0 },
-  castle: { sky: 'castle', ground: 'castle', groundTint: 0xcac2ce, wallTint: 0x8f8594, fog: 0x5c4a68, peakA: 0x4b3a58, peakB: 0x6e5478, sun: 0xffd2ac },
+  grass: { sky: 'grass', ground: 'grass', groundTint: 0xc2d8a4, wallTint: 0xbcb6aa, fog: 0xc8def0, fogD: 0.0062, sun: 0xfff5e0 },
+  ford: { sky: 'ford', ground: 'stone', groundTint: 0xd8cbb4, wallTint: 0xb8ad9e, fog: 0xd6c2b0, fogD: 0.0065, sun: 0xffe4bc },
+  snow: { sky: 'snow', ground: 'snow', groundTint: 0xe6eff8, wallTint: 0x9aa4b2, fog: 0xd4e5f4, fogD: 0.0065, sun: 0xf4faff },
+  desert: { sky: 'desert', ground: 'desert', groundTint: 0xe8cc94, wallTint: 0xc9ab78, fog: 0xead6b0, fogD: 0.0062, sun: 0xfff0d0 },
+  castle: { sky: 'castle', ground: 'castle', groundTint: 0xcac2ce, wallTint: 0x8f8594, fog: 0x5c4a68, fogD: 0.0075, sun: 0xffd2ac },
 };
-
-function buildToweringPeak(radius, height, seed, hexCol) {
-  const geo = new THREE.ConeGeometry(radius, height, 9, 5);
-  geo.translate(0, height * 0.5, 0);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-    const t = vy / height;
-    const ang = Math.atan2(vz, vx);
-    if (t < 0.96) {
-      const ridge = 1 + 0.22 * Math.cos(ang * 3 + seed) + 0.14 * Math.sin(ang * 5 - seed * 1.3);
-      // Steep monumental Three Houses spire silhouette (broad shoulders + proud summit)
-      const bulge = 1 + Math.sin(t * Math.PI) * 0.34;
-      pos.setXYZ(i, vx * ridge * bulge, vy, vz * ridge * bulge * 0.72);
-    } else {
-      pos.setXYZ(i, vx + Math.sin(seed) * 0.8, vy, vz);
-    }
-  }
-  geo.computeVertexNormals();
-  return new THREE.Mesh(
-    geo,
-    new THREE.MeshToonMaterial({
-      color: hexCol,
-      gradientMap: getAnimeToonRamp(),
-    })
-  );
-}
 
 class DuelArena3D {
   constructor() {
@@ -176,7 +147,7 @@ class DuelArena3D {
       this.envHandle.skyDome.rotation.y = Math.PI * 0.45;
     }
 
-    this.scene.fog = new THREE.FogExp2(th.fog, 0.0095);
+    this.scene.fog = new THREE.FogExp2(th.fog, th.fogD ?? 0.0064);
     this.sun.color.setHex(th.sun);
 
     const g = new THREE.Group();
@@ -242,30 +213,19 @@ class DuelArena3D {
       g.add(cap);
     }
 
-    // Monumental Distant Mountain Spires framed cleanly beneath open sunlit anime sky (mirrors 3:14 PM ref!)
-    const peakConfigs = [
-      [-15, -38, 9.5, 13.5, 0.7, th.peakB],
-      [-6.5, -42, 6.2, 13.8, 1.9, th.peakA],
-      [2.8, -46, 10.5, 17.5, 3.1, th.peakA],
-      [15.5, -38, 10.2, 11.5, 4.2, th.peakB],
-      [-23, -32, 11.5, 10.0, 2.4, th.peakB],
-    ];
-    for (const [px, pz, pr, ph, seed, col] of peakConfigs) {
-      const pk = buildToweringPeak(pr, ph, seed, col);
-      pk.position.set(px, -0.4, pz);
-      g.add(pk);
-    }
-
-    // Distant ridge fortress / temple seated firmly onto the right hillside cliff (zero floating!)
-    if (hasAnimePropGlb('prop_castle_keep')) {
-      loadAnimePropGlb('prop_castle_keep', 4.4, { outlineFactor: 0.0008 }).then((m) => {
-        if (m && this.stageGroup === g) {
-          m.position.set(13.8, 1.15, -31.5);
-          m.rotation.y = -0.35;
-          g.add(m);
-        }
-      });
-    }
+    // Soft misty horizon skirt so the arena floor blends cleanly into the panoramic anime skybox horizon
+    const horizonMist = new THREE.Mesh(
+      new THREE.RingGeometry(24, 54, 48),
+      new THREE.MeshBasicMaterial({
+        color: th.fog,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      })
+    );
+    horizonMist.rotation.x = -Math.PI / 2;
+    horizonMist.position.y = 0.03;
+    g.add(horizonMist);
 
     // Subtle foreground & mid-ground grass tufts along the bottom edge (adds depth without EVER blocking fighters!)
     if (key === 'grass' || key === 'ford') {
