@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/fe3hMenu.css';
 import { DIFF, GAME_MODES } from '../data/constants.js';
 import { CHS, PARALOGUES } from '../data/chapters.js';
 import { STORY } from '../data/story.js';

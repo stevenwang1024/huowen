@@ -65,50 +65,27 @@
   <div class="wm-shop-modal" id="wmShopModal"></div>
 </div>
 
-<!-- Fire Emblem: Three Houses 3-Column Classical Parchment Roster & Real-Time 3D Sanctuary -->
+<!-- Fire Emblem: Three Houses Luxury Classical Parchment Console Menu System -->
 <div class="roster3d" id="roster3d">
-  <div class="r3-top">
-    <div class="r3-ribbon-tag">
-      <span class="r3-crest">❖</span>
-      <b id="r3Title">装备与军团整备</b>
-    </div>
-    <div class="r3-res" id="r3Res"></div>
-    <button id="r3GoBtn" class="r3-go">整备完毕 · 出击 ▶</button>
-  </div>
-  <div class="r3-body fe3h-3col">
-    <!-- Left Column: Classical Parchment Unit Header + [E] Equipped Bar + Vertical Selectable Weapon/Action List -->
-    <div class="r3-col-left">
-      <div class="r3-unit-head" id="r3UnitHead"></div>
-      <div class="r3-parch-box">
-        <div class="r3-eq-banner" id="r3EqBanner"></div>
-        <div class="r3-msg" id="r3Msg"></div>
-        <div class="r3-tab-body" id="r3TabBody"></div>
-      </div>
-    </div>
+  <!-- Fullscreen Live 3D Sanctuary Backdrop (crystal clear on 3D tabs, soft monastery blur on 2D parchment tabs) -->
+  <div class="fe-stage-bg" id="r3StageHost"></div>
+  <div class="fe-backdrop-veil" id="r3BackdropVeil"></div>
 
-    <!-- Center Main Visual: Centered 3D Real-Time Dress-Up & Sculpted Weapon Stage -->
-    <div class="r3-left r3-col-center">
-      <div class="r3-stage-host" id="r3StageHost"></div>
-      <div class="r3-cam-bar">
-        <span class="r3-hint">左键 360° 自由旋转与俯仰 · 滚轮缩放 · ↑↓ 选择武器</span>
-      </div>
-      <div class="r3-hero-plate" id="r3HeroPlate"></div>
-    </div>
+  <!-- Top-Left Diagonal Purple-Gold Filigree Title Ribbon (Images 1 & 2) -->
+  <div class="fe-diag-ribbon" id="feDiagRibbon"><b id="r3Title">装备与道具</b></div>
 
-    <!-- Right Column: FE3H Two-Column Classical Parchment Ally Roster (Eye-Strip Portraits + Quill Cursor) -->
-    <div class="r3-col-right">
-      <div class="r3-roster-parch">
-        <div class="r3-roster-hd"><span>霜鸦骑团 · 同伴名录</span><small>点击切换同伴</small></div>
-        <div class="r3-ally-grid" id="r3RosterStrip"></div>
-        <div class="r3-stats" id="r3Stats"></div>
-      </div>
-    </div>
+  <!-- Floating Top-Right Console Tab Bar + Classical Resource Crests -->
+  <div class="fe-top-dock" id="feTopDock">
+    <div class="fe-tab-strip" id="r3Tabs"></div>
+    <div class="fe-res-crests" id="r3Res"></div>
+    <button id="r3GoBtn" class="fe-exit-seal">整备完毕 · 出击 ▶</button>
   </div>
-  <!-- Bottom Classical Purple-Gold FE3H Command Strip -->
-  <div class="r3-bot-bar">
-    <div class="r3-tabs" id="r3Tabs"></div>
-    <div class="r3-bot-tip">↑ / ↓ 选择行 · Enter 确认装备 · 点击右侧同伴秒切</div>
-  </div>
+
+  <!-- Floating Parchment Viewport (Dynamically renders all 6 console-grade subpages) -->
+  <div class="fe-main-viewport" id="feMainViewport"></div>
+
+  <!-- Bottom Floating Swallowtail Double-Star Hint Ribbon + Console Keycap Prompts -->
+  <div class="fe-bottom-dock" id="feBottomDock"></div>
 </div>
 
 <!-- Independent Open 3D Combat Duel Arena (FE: Three Houses style) -->

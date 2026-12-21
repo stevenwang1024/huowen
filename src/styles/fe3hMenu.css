@@ -1,0 +1,1917 @@
+/* ============================================================================
+ * Fire Emblem: Three Houses — Luxury Classical Parchment Console Menu System
+ * 1:1 faithful visual architecture: floating aged vellum sheets over live 3D
+ * backdrop, diagonal plum-gold filigree title ribbon, iridescent purple quill
+ * cursor, baroque gold class stamps, colorful RPG skill badges & 3-col dossier.
+ * ============================================================================ */
+
+:root {
+  --fe3h-parchment: url('/assets/img/ui/parchment_bg.webp');
+  --fe-ink: #2c2218;
+  --fe-ink-soft: #5b4933;
+  --fe-plum-dark: #1f1530;
+  --fe-plum-mid: #372554;
+  --fe-plum-glow: #8f52e8;
+  --fe-gold: #c9a452;
+  --fe-gold-bright: #f2d88c;
+  --fe-blue-hd-1: #1a2d57;
+  --fe-blue-hd-2: #2f5194;
+}
+
+/* === Fullscreen Live 3D Backdrop Container (NO opaque black browser shell!) === */
+.roster3d {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: none;
+  flex-direction: column;
+  background: #1b1713;
+  color: var(--fe-ink);
+  overflow: hidden;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  user-select: none;
+}
+
+.fe-stage-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  cursor: grab;
+}
+.roster3d.mode-blurred .fe-stage-bg {
+  pointer-events: none;
+  cursor: default;
+}
+.fe-stage-bg:active {
+  cursor: grabbing;
+}
+
+/* Soft monastery depth-of-field blur on 2D parchment tabs; crystal clear on 3D tabs */
+.fe-backdrop-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transition: backdrop-filter 0.28s ease, background 0.28s ease;
+  background: radial-gradient(ellipse at 50% 48%, rgba(20, 15, 28, 0.04) 24%, rgba(12, 9, 18, 0.42) 100%);
+  backdrop-filter: none;
+}
+.roster3d.mode-blurred .fe-backdrop-veil {
+  background: radial-gradient(ellipse at 50% 48%, rgba(28, 22, 34, 0.22) 12%, rgba(14, 10, 20, 0.56) 100%);
+  backdrop-filter: blur(4px) saturate(0.92);
+}
+
+/* === Real Aged Vellum Parchment Surface with Natural Drop Shadow & Inner Rules === */
+.fe-parch {
+  position: relative;
+  background-color: #ebe0c8;
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 252, 240, 0.24) 0%, rgba(226, 208, 174, 0.14) 68%, rgba(138, 110, 68, 0.34) 100%),
+    var(--fe3h-parchment);
+  background-size: 100% 100%, cover;
+  background-position: center;
+  border: 1.5px solid #a8884c;
+  border-radius: 1px;
+  box-shadow:
+    0 20px 48px rgba(8, 5, 3, 0.58),
+    0 4px 14px rgba(0, 0, 0, 0.36),
+    inset 0 0 0 1px rgba(255, 250, 236, 0.72),
+    inset 0 0 0 4px rgba(176, 146, 92, 0.22),
+    inset 0 0 28px rgba(118, 92, 52, 0.18);
+  color: var(--fe-ink);
+}
+
+.fe-corners {
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+  z-index: 4;
+}
+.fe-corner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  opacity: 0.78;
+}
+.fe-corner.tl { top: 0; left: 0; }
+.fe-corner.tr { top: 0; right: 0; transform: scaleX(-1); }
+.fe-corner.bl { bottom: 0; left: 0; transform: scaleY(-1); }
+.fe-corner.br { bottom: 0; right: 0; transform: scale(-1); }
+
+/* Custom Antique Purple Scrollbar (matching Image 1 right edge) */
+.fe-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+.fe-scroll::-webkit-scrollbar-track { background: rgba(118, 96, 68, 0.16); border-radius: 3px; }
+.fe-scroll::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #8e6bc2, #5f3e94);
+  border-radius: 3px;
+}
+
+/* === 1. Top-Left Diagonal Purple-Gold Filigree Title Ribbon (Images 1 & 2) === */
+.fe-diag-ribbon {
+  position: absolute;
+  top: 24px;
+  left: -58px;
+  width: 348px;
+  height: 50px;
+  z-index: 12;
+  transform: rotate(-19.5deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 24px;
+  background:
+    linear-gradient(90deg, #1b1129 0%, #372454 34%, #2c1d44 72%, #191026 100%);
+  border-top: 2px solid #d9bf78;
+  border-bottom: 2px solid #d9bf78;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 244, 210, 0.45),
+    inset 0 -1px 0 rgba(255, 244, 210, 0.35);
+  pointer-events: none;
+}
+.fe-diag-ribbon::before,
+.fe-diag-ribbon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(222, 198, 136, 0.68) 0 6px,
+    transparent 6px 10px,
+    rgba(182, 146, 224, 0.55) 10px 14px,
+    transparent 14px 18px
+  );
+  opacity: 0.72;
+}
+.fe-diag-ribbon::before { top: 3px; }
+.fe-diag-ribbon::after { bottom: 3px; }
+.fe-diag-ribbon b {
+  font: 900 22px/1 "Noto Serif SC", serif;
+  color: #fcf7eb;
+  letter-spacing: 0.22em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85), 0 0 14px rgba(178, 132, 240, 0.38);
+}
+.roster3d[data-tab="status"] .fe-diag-ribbon {
+  display: none;
+}
+
+/* === Floating Top-Right Console Tab Bar + Minimal Classical Resource Crests === */
+.fe-top-dock {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 11px 22px 4px 236px;
+  pointer-events: none;
+}
+.roster3d[data-tab="status"] .fe-top-dock {
+  display: none; /* Status page renders Image 3's integrated top console header directly atop the dossier */
+}
+
+.fe-tab-strip {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 10px;
+  background: linear-gradient(90deg, rgba(28, 19, 42, 0.92), rgba(44, 30, 66, 0.94) 50%, rgba(28, 19, 42, 0.92));
+  border: 1.5px solid rgba(214, 184, 112, 0.78);
+  border-radius: 2px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 240, 200, 0.24);
+  backdrop-filter: blur(6px);
+}
+.fe-tab-btn {
+  position: relative;
+  min-height: 30px;
+  padding: 3px 13px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 2px;
+  color: #cfc4b0;
+  font: 700 13.5px/1 "Noto Serif SC", serif;
+  letter-spacing: 0.1em;
+  transition: color 0.16s ease;
+  z-index: 1;
+}
+.fe-tab-btn:hover {
+  color: #fff8e6;
+  filter: none;
+}
+.fe-tab-btn.sel {
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(216, 178, 255, 0.95), 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+/* Iconic FE3H Glowing Amethyst Diamond Halo behind active tab (Image 3!) */
+.fe-tab-btn.sel::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: radial-gradient(circle, rgba(196, 134, 255, 0.92) 0%, rgba(124, 60, 214, 0.72) 55%, rgba(88, 36, 168, 0) 100%);
+  border: 1px solid rgba(235, 204, 255, 0.72);
+  box-shadow: 0 0 16px rgba(164, 98, 255, 0.85);
+  z-index: -1;
+  pointer-events: none;
+}
+.fe-tab-btn em {
+  font-style: normal;
+  font-size: 11px;
+  color: #ffd872;
+  margin-left: 3px;
+}
+
+.fe-key-cap {
+  min-height: 24px;
+  padding: 2px 7px;
+  background: linear-gradient(180deg, #4b3d62, #291e3a);
+  color: #f4e8cc;
+  border: 1px solid rgba(216, 186, 118, 0.7);
+  border-radius: 3px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+  font: 900 11px/1 "Noto Sans SC", sans-serif;
+  letter-spacing: 0.04em;
+}
+.fe-key-cap:hover {
+  background: linear-gradient(180deg, #624f82, #382a50);
+  filter: none;
+}
+
+.fe-res-crests {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fe-res-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  background: rgba(24, 18, 34, 0.82);
+  border: 1px solid rgba(210, 178, 108, 0.65);
+  border-radius: 2px;
+  color: #e8dcc0;
+  font: 700 12px "Noto Serif SC", serif;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(5px);
+}
+.fe-res-pill b { font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.fe-res-pill.gold b { color: #ffdc73; }
+.fe-res-pill.ore b { color: #8ad8ff; }
+.fe-res-pill.seal b { color: #e2a8ff; }
+
+.fe-exit-seal {
+  pointer-events: auto;
+  min-height: 32px;
+  padding: 4px 15px;
+  background: linear-gradient(180deg, #f3da96, #c29138);
+  color: #241504;
+  border: 1.5px solid #ffefbe;
+  border-radius: 2px;
+  font: 900 13px "Noto Serif SC", serif;
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+.fe-exit-seal:hover { filter: brightness(1.07); }
+
+/* === Main Floating Content Viewport === */
+.fe-main-viewport {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 12px 28px 66px;
+  pointer-events: none;
+}
+.roster3d[data-tab="status"] .fe-main-viewport {
+  padding: 14px 36px 52px;
+}
+
+/* === 2. Purple-Gold Quill Cursor & Luminous Violet Selection Row (Images 1 & 2) === */
+@keyframes feQuillBob {
+  0%, 100% { transform: translate(0, -52%) rotate(-4deg); }
+  50% { transform: translate(-3px, -58%) rotate(1deg); }
+}
+.fe-quill-svg {
+  position: absolute;
+  left: -20px;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  z-index: 8;
+  filter: drop-shadow(0 3px 6px rgba(32, 12, 62, 0.6));
+  animation: feQuillBob 1.7s ease-in-out infinite;
+}
+
+.fe-row-sel {
+  background: linear-gradient(
+    90deg,
+    rgba(148, 92, 232, 0.38) 0%,
+    rgba(202, 166, 255, 0.16) 52%,
+    rgba(148, 92, 232, 0.34) 100%
+  ) !important;
+  border-color: #8446dc !important;
+  box-shadow:
+    0 0 14px rgba(138, 76, 232, 0.46),
+    inset 0 0 14px rgba(186, 140, 255, 0.32),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55) !important;
+}
+
+/* === Deep Royal Blue-Gold Unit Header Card (Image 2 Top-Left) === */
+.fe-unit-head {
+  position: relative;
+  flex: none;
+  overflow: visible;
+  padding: 0;
+}
+.fe-uh-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  height: 33px;
+  padding: 0 90px 0 14px;
+  background: linear-gradient(90deg, #1b2d59 0%, #2e4e92 48%, #1a2a52 100%);
+  border-bottom: 2px solid #d5b466;
+  color: #fff9ec;
+  font: 900 17px/1 "Noto Serif SC", serif;
+  letter-spacing: 0.14em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+.fe-uh-top::before,
+.fe-uh-top::after {
+  content: "◆";
+  position: absolute;
+  font-size: 9px;
+  color: #e6c674;
+}
+.fe-uh-top::before { left: 9px; }
+.fe-uh-top::after { right: 88px; opacity: 0.7; }
+
+.fe-uh-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 10px 9px 12px;
+  min-height: 76px;
+}
+.fe-uh-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 2;
+  padding-right: 78px;
+}
+.fe-uh-statline {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  color: #2b2014;
+}
+.fe-uh-statline i {
+  font-style: normal;
+  font: 700 12px "Noto Serif SC", serif;
+  color: #6b563c;
+}
+.fe-uh-statline b {
+  font: 900 18px/1 "Noto Serif SC", serif;
+  color: #261b10;
+}
+.fe-uh-statline .hp-gap { margin-left: 10px; }
+.fe-uh-clsline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(138, 112, 72, 0.38);
+  font: 700 13.5px "Noto Serif SC", serif;
+  color: #463520;
+}
+.fe-uh-por-wrap {
+  position: absolute;
+  right: 6px;
+  bottom: 0;
+  width: 82px;
+  height: 98px;
+  z-index: 3;
+  overflow: hidden;
+  border-left: 2px solid #c9a658;
+  background: linear-gradient(160deg, #1d2e56 0%, #374a74 55%, #e6d8bc 100%);
+  clip-path: polygon(16% 0%, 100% 0%, 100% 100%, 0% 100%);
+  box-shadow: -3px 0 10px rgba(0, 0, 0, 0.25);
+}
+.fe-uh-por-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* === Two-Column & Single-Column Ally Roster Rows (Images 1 & 2) === */
+.fe-ally-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 9px 18px;
+  padding: 6px 10px 8px 18px;
+  overflow-y: auto;
+}
+.fe-ally-list.single {
+  grid-template-columns: 1fr;
+  gap: 7px;
+  padding: 10px 14px 10px 22px;
+}
+.fe-ally-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 4px 8px 5px 5px;
+  background: transparent;
+  color: var(--fe-ink);
+  border: 1.5px solid transparent;
+  border-bottom: 1.5px dotted rgba(94, 76, 52, 0.58);
+  border-radius: 1px;
+  box-shadow: none;
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.fe-ally-row:hover {
+  background: rgba(160, 112, 232, 0.14);
+  border-color: rgba(140, 88, 214, 0.45);
+  filter: none;
+}
+.fe-ally-row.sel {
+  border-bottom-style: solid;
+}
+.fe-eye-frame {
+  width: 68px;
+  height: 36px;
+  flex: none;
+  border: 1px solid #8a7046;
+  background: linear-gradient(90deg, #cfdce8, #e6e2d4);
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3), inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+.fe-eye-frame.leader {
+  background: linear-gradient(90deg, #56b595, #a4d9c4);
+}
+.fe-eye-frame canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.fe-deploy-ico {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+.fe-ally-dot {
+  font-size: 7px;
+  color: #a6906c;
+  flex: none;
+}
+.fe-ally-row.sel .fe-ally-dot { color: #7236c9; }
+.fe-ally-nm {
+  font: 700 15px/1.15 "Noto Serif SC", serif;
+  color: #2b2116;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fe-ally-nm.leader { color: #1f6b4b; }
+.fe-ally-nm em {
+  font-style: normal;
+  color: #c88612;
+  margin-left: 3px;
+  font-size: 13px;
+}
+.fe-ally-lv {
+  margin-left: auto;
+  font: 700 14px "Noto Serif SC", serif;
+  color: #463724;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ============================================================================
+ * SUBPAGE 1: 角色状态总览 (1:1 Replica of Image 3 — 3-Column Military Dossier)
+ * ============================================================================ */
+.fe-status-shell {
+  pointer-events: auto;
+  position: relative;
+  width: min(1240px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+}
+
+/* Image 3 Top Console Dark Plum-Gold Header Bar */
+.fe-status-topbar {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  height: 44px;
+  background: linear-gradient(90deg, #1b1228 0%, #2d1e42 46%, #1e152e 100%);
+  border: 1.5px solid #b59452;
+  border-bottom: 2px solid #d4b468;
+  padding: 0 12px 0 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  z-index: 4;
+}
+.fe-status-nameplate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding-right: 36px;
+  background: linear-gradient(115deg, rgba(64, 44, 98, 0.65) 0%, rgba(44, 30, 68, 0.35) 75%, transparent 100%);
+}
+.fe-shield-crest {
+  width: 30px;
+  height: 36px;
+  flex: none;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+}
+.fe-status-nameplate b {
+  font: 900 20px/1 "Noto Serif SC", serif;
+  color: #fff9eb;
+  letter-spacing: 0.16em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+.fe-status-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+/* Flanking Purple-Gold < L / R > Unit Switcher Chevrons (Image 3!) */
+.fe-lr-arrow {
+  position: absolute;
+  top: 52%;
+  transform: translateY(-50%);
+  z-index: 25;
+  pointer-events: auto;
+  width: 38px;
+  height: 76px;
+  padding: 0;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.fe-lr-arrow:hover { filter: none !important; }
+.fe-lr-arrow:active {
+  transform: translateY(-50%) !important;
+  box-shadow: none !important;
+}
+.fe-lr-arrow.left { left: -18px; }
+.fe-lr-arrow.right { right: -18px; }
+.fe-lr-arrow span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 62px;
+  color: #fff6ff;
+  font: 900 13px "Noto Sans SC", sans-serif;
+  background: linear-gradient(180deg, #b87aff, #7438be);
+  border: 1.5px solid #f4dc9e;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), 0 0 12px rgba(158, 96, 240, 0.55);
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.fe-lr-arrow.left span {
+  clip-path: polygon(100% 0%, 0% 50%, 100% 100%);
+  padding-left: 9px;
+}
+.fe-lr-arrow.right span {
+  clip-path: polygon(0% 0%, 100% 50%, 0% 100%);
+  padding-right: 9px;
+}
+.fe-lr-arrow:hover span {
+  filter: brightness(1.15);
+  transform: scale(1.06);
+}
+
+/* Grand 3-Column Aged Parchment Dossier Sheet */
+.fe-status-sheet {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.04fr 0.92fr 1.12fr;
+  gap: 0;
+  padding: 16px 18px 14px;
+  border-top: none;
+}
+.fe-st-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 16px;
+  overflow-y: auto;
+}
+.fe-st-col:first-child { padding-left: 4px; }
+.fe-st-col:last-child { padding-right: 4px; }
+.fe-st-col + .fe-st-col {
+  border-left: 1px solid rgba(142, 118, 82, 0.35);
+}
+
+/* Muted Slate-Plum Section Header Bar (exact Image 3!) */
+.fe-sec-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px;
+  margin-bottom: 9px;
+  background: linear-gradient(90deg, #746d7a 0%, #98909c 62%, rgba(152, 144, 156, 0.1) 100%);
+  color: #fcfaf2;
+  font: 700 13.5px/1.25 "Noto Serif SC", serif;
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.fe-sec-bar i {
+  font-style: normal;
+  font-size: 10px;
+  color: #e8dbb8;
+}
+
+/* Left Column: Circular Sepia Vintage Portrait + Personal Info + 2-Col Lavender Stat Bars */
+.fe-bio-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 10px;
+}
+.fe-sepia-portrait {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2.5px solid #9e8458;
+  box-shadow: 0 4px 14px rgba(56, 40, 20, 0.34), inset 0 0 18px rgba(72, 50, 26, 0.35);
+  background: radial-gradient(circle, #c8ba9e, #8d7a5e);
+}
+.fe-sepia-portrait canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: sepia(0.28) contrast(1.04) saturate(0.86);
+}
+.fe-bio-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.fe-bio-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(136, 114, 78, 0.34);
+  font: 700 13px "Noto Serif SC", serif;
+  color: #3a2d1e;
+}
+.fe-bio-line span {
+  font-size: 12px;
+  color: #746044;
+  font-weight: 600;
+}
+.fe-crest-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 3px;
+}
+.fe-crest-row .fe-crest-svg {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.fe-cls-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+  padding: 6px 0;
+  border-top: 1px solid rgba(136, 114, 78, 0.42);
+  border-bottom: 1px solid rgba(136, 114, 78, 0.42);
+}
+.fe-cls-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 700 13.5px "Noto Serif SC", serif;
+  color: #2e2216;
+}
+.fe-cls-ledger-row span {
+  font-size: 12px;
+  color: #705c40;
+}
+.fe-lv-exp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px 14px;
+  margin-top: 2px;
+}
+.fe-metric-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(128, 106, 72, 0.38);
+  padding-bottom: 2px;
+}
+.fe-metric-line i { font-style: normal; font: 700 12.5px "Noto Serif SC", serif; color: #645138; }
+.fe-metric-line b { font: 900 18px/1 "Noto Serif SC", serif; color: #261b0f; font-variant-numeric: tabular-nums; }
+.fe-hp-bar-dark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px;
+  background: linear-gradient(90deg, #4b433b, #61574c);
+  color: #fcf7eb;
+  border: 1px solid #8c7b62;
+  font: 900 15px/1.1 "Noto Serif SC", serif;
+  font-variant-numeric: tabular-nums;
+}
+.fe-hp-bar-dark i { font-style: normal; font-size: 12px; color: #e2d4b8; }
+.fe-exp-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.fe-exp-head {
+  display: flex;
+  justify-content: space-between;
+  font: 700 11.5px "Noto Serif SC", serif;
+  color: #5c4b34;
+  font-variant-numeric: tabular-nums;
+}
+.fe-exp-track {
+  height: 7px;
+  background: #4e463d;
+  border: 1px solid #8a795e;
+  overflow: hidden;
+}
+.fe-exp-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #74c4d8, #c4f0ff);
+}
+
+/* Two-Column Lavender-Purple Gradient Stat Bars (exact Image 3!) */
+.fe-lavender-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 18px;
+  padding-top: 2px;
+}
+.fe-lav-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 26px;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 4px;
+  border-bottom: 1px dotted rgba(128, 106, 72, 0.45);
+}
+.fe-lav-row span {
+  font: 700 13px "Noto Serif SC", serif;
+  color: #4a3a26;
+}
+.fe-lav-track {
+  height: 8px;
+  background: rgba(114, 96, 72, 0.18);
+  border-radius: 1px;
+  overflow: hidden;
+}
+.fe-lav-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #d8c7f7 0%, #9b74e8 65%, #7a52cc 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.fe-lav-row b {
+  text-align: right;
+  font: 900 16px/1 "Noto Serif SC", serif;
+  color: #2b2014;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Middle Column: Ruled Weapon/Magic Ledger + Equipped Skills */
+.fe-ledger-table {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+.fe-ledger-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 31px;
+  padding: 3px 8px;
+  border: 1px solid rgba(154, 130, 92, 0.38);
+  border-bottom: none;
+  background: rgba(255, 251, 240, 0.36);
+  color: #2c2115;
+  font: 700 13.5px "Noto Serif SC", serif;
+  text-align: left;
+  box-shadow: none;
+  border-radius: 0;
+}
+.fe-ledger-row:last-child {
+  border-bottom: 1px solid rgba(154, 130, 92, 0.38);
+}
+.fe-ledger-row.clickable:hover {
+  background: rgba(164, 118, 236, 0.16);
+  filter: none;
+}
+.fe-ledger-row.empty {
+  opacity: 0.48;
+  cursor: default;
+}
+.fe-ledger-val {
+  margin-left: auto;
+  font: 700 12.5px "Noto Serif SC", serif;
+  color: #5b4932;
+  font-variant-numeric: tabular-nums;
+}
+.fe-mini-e {
+  padding: 0 4px;
+  background: #a42622;
+  color: #fff5e4;
+  font: 900 10.5px "Noto Sans SC", sans-serif;
+  border-radius: 1px;
+}
+
+/* Right Column: Weapon & Discipline Proficiency Table (exact Image 3!) */
+.fe-prof-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.fe-prof-row {
+  display: grid;
+  grid-template-columns: 24px 52px 1fr 28px 20px 20px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  border-bottom: 1px dotted rgba(118, 98, 68, 0.48);
+}
+.fe-disc-ico {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  background: #3d332a;
+  color: #f4ead4;
+  border-radius: 2px;
+  padding: 2px;
+}
+.fe-disc-ico svg { width: 100%; height: 100%; }
+.fe-prof-nm {
+  font: 700 13px "Noto Serif SC", serif;
+  color: #36291b;
+}
+.fe-prof-bar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.fe-prof-bar-wrap small {
+  font: 600 9.5px/1 "Noto Sans SC", sans-serif;
+  color: #7c694d;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fe-prof-track {
+  height: 7px;
+  background: #4e453b;
+  border: 1px solid #8a785c;
+  overflow: hidden;
+}
+.fe-prof-track i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #62c4bc, #9ef0e4);
+}
+.fe-rank-medal {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 900 12.5px/1 "Noto Serif SC", serif;
+  border: 1.5px solid #967c50;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.65), 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.fe-rank-medal.rS, .fe-rank-medal.rA {
+  background: radial-gradient(circle at 35% 30%, #fff4c2, #d4a13c);
+  color: #3b2404;
+  border-color: #9e6e18;
+}
+.fe-rank-medal.rB {
+  background: radial-gradient(circle at 35% 30%, #f5e2ad, #c49c4c);
+  color: #3d2808;
+}
+.fe-rank-medal.rC {
+  background: radial-gradient(circle at 35% 30%, #eef4f8, #9eb0c2);
+  color: #203042;
+  border-color: #6b7d8f;
+}
+.fe-rank-medal.rD {
+  background: radial-gradient(circle at 35% 30%, #e4f0e8, #9bb8a8);
+  color: #203a2c;
+  border-color: #6a8a78;
+}
+.fe-rank-medal.rE {
+  background: radial-gradient(circle at 35% 30%, #ebe6dc, #b8b0a0);
+  color: #4f463a;
+  border-color: #8c8272;
+}
+.fe-boon-up {
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #4b68b4, #2c4284);
+  color: #e6f0ff;
+  border: 1px solid #9cb4f0;
+  border-radius: 2px;
+  font: 900 10px/1 sans-serif;
+}
+.fe-boon-star {
+  color: #c9921e;
+  font-size: 13px;
+  text-align: center;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.7);
+}
+.fe-jump-3d-btn {
+  margin-top: 10px;
+  min-height: 34px;
+  padding: 5px 12px;
+  background: linear-gradient(180deg, #2d2044, #1f1532);
+  color: #f8e8c0;
+  border: 1.5px solid #c9a452;
+  border-radius: 2px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  font: 700 13px "Noto Serif SC", serif;
+  letter-spacing: 0.08em;
+}
+.fe-jump-3d-btn:hover { filter: brightness(1.14); }
+
+/* ============================================================================
+ * SUBPAGE 2: 更改兵种 (1:1 Replica of Image 1 — Silver / Gold / Amethyst Tiers)
+ * ============================================================================ */
+.fe-class-layout {
+  pointer-events: none;
+  width: min(1240px, 100%);
+  height: 100%;
+  display: grid;
+  grid-template-columns: 346px minmax(0, 1fr);
+  gap: 18px;
+  padding-top: 26px;
+}
+.fe-class-left,
+.fe-class-right {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 10px;
+}
+.fe-class-right {
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.fe-tier-stack {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 6px 4px 22px;
+}
+.fe-tier-band {
+  position: relative;
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  padding: 8px;
+  border: 1.5px solid rgba(162, 134, 86, 0.42);
+  background: rgba(255, 250, 238, 0.28);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.fe-tier-band.active-tier {
+  border: 2px solid #8a4ee0;
+  box-shadow: 0 0 16px rgba(142, 82, 232, 0.42), inset 0 0 18px rgba(176, 128, 255, 0.2);
+}
+
+/* 3 Iconic Tier Metallic/Crystal Banners (1:1 Image 1!) */
+.fe-tier-banner {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 98px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+  box-shadow: inset 0 0 16px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+.fe-tier-banner::before {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background:
+    linear-gradient(45deg, transparent 38%, rgba(255, 255, 255, 0.24) 50%, transparent 62%),
+    linear-gradient(-45deg, transparent 40%, rgba(255, 255, 255, 0.16) 50%, transparent 60%);
+  pointer-events: none;
+}
+.fe-tier-banner b {
+  position: relative;
+  z-index: 1;
+  font: 900 20px/1 "Noto Serif SC", serif;
+  color: #ffffff;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9), 0 0 3px #000;
+}
+/* Silver Intermediate */
+.fe-tier-banner.silver {
+  background: linear-gradient(150deg, #b8bdc4 0%, #8b929c 45%, #c9ced4 72%, #6d737d 100%);
+  border-color: #d4d9e0;
+}
+/* Antique Bronze-Gold Advanced */
+.fe-tier-banner.gold {
+  background: linear-gradient(150deg, #9c7926 0%, #634912 45%, #b88e2e 72%, #47320a 100%);
+  border-color: #e6c46e;
+}
+/* Deep Royal Amethyst Master */
+.fe-tier-banner.purple {
+  background: linear-gradient(150deg, #5d2ba8 0%, #2a0f5c 48%, #7339cc 76%, #1f0a46 100%);
+  border-color: #c292ff;
+}
+
+.fe-stamp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  align-content: center;
+}
+
+/* Ornate Gold Baroque Square Class Stamp Card (1:1 Image 1!) */
+.fe-cls-stamp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 92px;
+  padding: 10px 6px 8px;
+  background: radial-gradient(circle at 50% 45%, rgba(255, 252, 242, 0.85), rgba(235, 222, 192, 0.52));
+  border: none;
+  border-radius: 1px;
+  box-shadow: 0 2px 6px rgba(52, 38, 18, 0.18);
+  color: #2b2014;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.fe-cls-stamp:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(102, 54, 178, 0.34);
+  filter: none;
+}
+.fe-cls-stamp.sel {
+  background: radial-gradient(circle at 50% 45%, #fffdf6, rgba(212, 182, 255, 0.45));
+  box-shadow: 0 0 0 2px #8a4ee0, 0 0 14px rgba(140, 80, 232, 0.5);
+}
+.fe-cls-stamp.locked {
+  opacity: 0.56;
+  filter: grayscale(0.42);
+}
+.fe-baroque-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.fe-cls-emblem {
+  width: 44px;
+  height: 44px;
+  position: relative;
+  z-index: 1;
+}
+.fe-cls-stamp span {
+  position: relative;
+  z-index: 1;
+  font: 900 12.5px/1.15 "Noto Serif SC", serif;
+  color: #2c2115;
+  text-align: center;
+  white-space: nowrap;
+}
+.fe-cls-star {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #8f4ce6, #53219c);
+  border: 1.5px solid #f7dc8a;
+  color: #ffe88e;
+  font-size: 11px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+}
+
+/* Integrated Class Inspector Footer inside Right Parchment Sheet */
+.fe-class-footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: linear-gradient(90deg, rgba(44, 32, 62, 0.1), rgba(196, 162, 92, 0.18));
+  border: 1px solid rgba(154, 124, 68, 0.55);
+}
+.fe-class-footer-info b {
+  font: 900 15px "Noto Serif SC", serif;
+  color: #24190c;
+  margin-right: 8px;
+}
+.fe-class-footer-info span {
+  font: 700 12px "Noto Serif SC", serif;
+  color: #5b3b8c;
+}
+.fe-class-footer-info p {
+  margin: 2px 0 0;
+  font: 400 12px/1.35 "Noto Sans SC", sans-serif;
+  color: #56452e;
+}
+.fe-class-footer-acts {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.fe-btn-royal {
+  min-height: 34px;
+  padding: 5px 15px;
+  background: linear-gradient(180deg, #352354, #201436);
+  color: #fff6dc;
+  border: 1.5px solid #d4b260;
+  border-radius: 2px;
+  font: 900 13px "Noto Serif SC", serif;
+  letter-spacing: 0.08em;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+}
+.fe-btn-gold {
+  min-height: 34px;
+  padding: 5px 15px;
+  background: linear-gradient(180deg, #f3da96, #c49338);
+  color: #261604;
+  border: 1.5px solid #ffefb8;
+  border-radius: 2px;
+  font: 900 13px "Noto Serif SC", serif;
+  letter-spacing: 0.08em;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+/* ============================================================================
+ * SUBPAGE 3: 更改特技 (1:1 Replica of Image 2 — Personal / Class / Customize)
+ * ============================================================================ */
+.fe-skills-layout {
+  pointer-events: none;
+  width: min(1240px, 100%);
+  height: 100%;
+  display: grid;
+  grid-template-columns: 376px minmax(0, 1fr);
+  gap: 18px;
+  padding-top: 26px;
+}
+.fe-skills-left {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.fe-skills-slots-parch {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fe-sk-group-lbl {
+  font: italic 700 12.5px/1.1 Georgia, "Noto Serif SC", serif;
+  color: #8c7b62;
+  letter-spacing: 0.04em;
+  margin-top: 4px;
+}
+.fe-sk-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 3px 8px;
+  border-bottom: 1px solid rgba(148, 126, 92, 0.42);
+}
+.fe-sk-slot-row.boxed {
+  border: 1px solid rgba(154, 132, 96, 0.56);
+  background: rgba(255, 251, 240, 0.55);
+  min-height: 37px;
+  padding: 3px 9px;
+  margin-top: 3px;
+  border-radius: 1px;
+  width: 100%;
+  text-align: left;
+  box-shadow: none;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.fe-sk-slot-row.boxed.equipped {
+  border-color: #8a4ee0;
+  background: linear-gradient(90deg, rgba(164, 114, 240, 0.2), rgba(255, 252, 244, 0.72));
+}
+.fe-sk-slot-row.boxed:hover {
+  background: rgba(164, 118, 236, 0.16);
+  border-color: #7c42d0;
+  filter: none;
+}
+.fe-sk-empty-sq {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  background: linear-gradient(145deg, rgba(136, 122, 102, 0.34), rgba(168, 152, 128, 0.2));
+  border: 1px solid rgba(130, 114, 88, 0.45);
+  box-shadow: inset 0 2px 4px rgba(64, 52, 36, 0.22);
+}
+.fe-skill-badge {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border: 1.5px solid #e6c674;
+  border-radius: 2px;
+  overflow: hidden;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.34);
+  display: inline-block;
+}
+.fe-skill-badge svg { width: 100%; height: 100%; display: block; }
+.fe-skill-badge em {
+  position: absolute;
+  right: 1px;
+  bottom: 0;
+  font-style: normal;
+  font: 900 8.5px/1 "Noto Sans SC", sans-serif;
+  color: #ffffff;
+  text-shadow: 0 1px 2px #000;
+}
+.fe-sk-name {
+  font: 700 14.5px "Noto Serif SC", serif;
+  color: #2b2014;
+}
+.fe-sk-sub {
+  margin-left: auto;
+  font: 600 11.5px "Noto Sans SC", sans-serif;
+  color: #6b563a;
+  white-space: nowrap;
+}
+
+.fe-skills-right {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 14px;
+  gap: 10px;
+}
+.fe-skills-roster-wrap {
+  flex: 0 0 auto;
+  max-height: 46%;
+  overflow-y: auto;
+}
+.fe-skills-lib-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1.5px solid rgba(164, 134, 82, 0.48);
+}
+.fe-lib-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.fe-lib-head h4 {
+  margin: 0;
+  font: 900 14px "Noto Serif SC", serif;
+  color: #46351e;
+  letter-spacing: 0.08em;
+}
+.fe-lib-head small {
+  font: 600 11.5px "Noto Sans SC", sans-serif;
+  color: #745e40;
+  margin-left: 6px;
+}
+.fe-book-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  align-content: start;
+  padding-right: 4px;
+}
+.fe-book-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 5px 9px;
+  background: rgba(255, 251, 240, 0.62);
+  border: 1px solid rgba(168, 138, 86, 0.56);
+  border-radius: 1px;
+  box-shadow: none;
+  text-align: left;
+  color: var(--fe-ink);
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.fe-book-card:hover:not(:disabled) {
+  background: rgba(168, 120, 236, 0.16);
+  border-color: #8448dc;
+  filter: none;
+}
+.fe-book-card.learned {
+  border-color: #448c54;
+  background: rgba(232, 246, 234, 0.7);
+}
+.fe-book-card.equipped {
+  border-color: #8448dc;
+  background: linear-gradient(90deg, rgba(162, 114, 240, 0.24), rgba(255, 251, 242, 0.8));
+}
+.fe-book-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fe-book-meta b { font: 900 13.5px/1.15 "Noto Serif SC", serif; color: #281d10; }
+.fe-book-meta small { font: 400 11px/1.25 "Noto Sans SC", sans-serif; color: #645136; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fe-book-tag {
+  font: 700 11px "Noto Serif SC", serif;
+  padding: 2px 6px;
+  border-radius: 1px;
+  background: rgba(146, 118, 66, 0.16);
+  color: #5b4420;
+  white-space: nowrap;
+}
+.fe-book-card.equipped .fe-book-tag { background: #6b38bd; color: #fff6ff; }
+.fe-book-card.learned:not(.equipped) .fe-book-tag { background: #2d7a42; color: #eefef2; }
+
+/* ============================================================================
+ * SUBPAGES 4 & 5: 装备与道具 + 整套 3D 换装 (Open Center 3D Sanctuary Stage!)
+ * ============================================================================ */
+.fe-3d-layout {
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 338px minmax(0, 1fr) 384px;
+  gap: 16px;
+  padding-top: 26px;
+}
+.fe-3d-left {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.fe-3d-center {
+  pointer-events: none; /* Drag/zoom goes straight to fullscreen 3D canvas! */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 0 8px;
+}
+.fe-cam-pills {
+  pointer-events: auto;
+  display: inline-flex;
+  gap: 5px;
+  padding: 3px 6px;
+  background: rgba(24, 17, 36, 0.74);
+  border: 1px solid rgba(212, 180, 108, 0.56);
+  border-radius: 2px;
+  backdrop-filter: blur(5px);
+}
+.fe-cam-pills button {
+  min-height: 24px;
+  padding: 2px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  box-shadow: none;
+  color: #e4d8be;
+  font: 700 11.5px "Noto Serif SC", serif;
+}
+.fe-cam-pills button:hover {
+  color: #fff6dc;
+  border-color: rgba(216, 184, 114, 0.65);
+  background: rgba(154, 104, 228, 0.25);
+  filter: none;
+}
+.fe-3d-plate {
+  pointer-events: none;
+  padding: 5px 16px;
+  background: linear-gradient(90deg, rgba(24, 17, 36, 0.84), rgba(44, 30, 66, 0.88), rgba(24, 17, 36, 0.84));
+  border: 1px solid rgba(214, 184, 112, 0.7);
+  border-radius: 2px;
+  color: #f7ebd0;
+  font: 700 12.5px "Noto Serif SC", serif;
+  letter-spacing: 0.08em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(5px);
+}
+.fe-3d-right {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 12px 10px;
+  gap: 8px;
+}
+.fe-3d-right .fe-ally-list {
+  gap: 8px 8px;
+  padding: 6px 4px 8px 16px;
+}
+.fe-3d-right .fe-ally-row {
+  gap: 4px;
+  padding: 3px 5px 4px 4px;
+  min-height: 40px;
+}
+.fe-3d-right .fe-eye-frame {
+  width: 52px;
+  height: 31px;
+}
+.fe-3d-right .fe-deploy-ico {
+  width: 15px;
+  height: 15px;
+}
+.fe-3d-right .fe-ally-nm {
+  font-size: 13.5px;
+}
+.fe-3d-right .fe-quill-svg {
+  left: -17px;
+  width: 28px;
+  height: 28px;
+}
+.fe-panel-hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid rgba(164, 134, 78, 0.55);
+  font: 900 14px "Noto Serif SC", serif;
+  color: #46331a;
+  letter-spacing: 0.08em;
+}
+.fe-panel-hd small {
+  font: 600 11px "Noto Sans SC", sans-serif;
+  color: #7c6747;
+}
+
+.fe-equip-parch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+}
+.fe-eq-darkbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  background: linear-gradient(90deg, #2b2421, #423832 58%, #2a2320);
+  border: 1.5px solid #d4b262;
+  color: #fff8e8;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+}
+.fe-e-diamond {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #c9342e, #8a1d19);
+  border: 1px solid #ffdaa8;
+  color: #ffffff;
+  font: 900 11.5px/1 "Noto Sans SC", sans-serif;
+}
+.fe-eq-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-left: 22px;
+  padding-right: 4px;
+}
+.fe-wp-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 2px 3px 3px 4px;
+  border: 1.5px solid transparent;
+  border-bottom: 1.5px dotted rgba(114, 92, 60, 0.54);
+}
+.fe-wp-btn {
+  flex: 1;
+  min-height: 33px;
+  padding: 3px 7px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: rgba(255, 252, 244, 0.48);
+  color: #2c2115;
+  border: 1px solid rgba(172, 142, 88, 0.4);
+  border-radius: 1px;
+  box-shadow: none;
+  text-align: left;
+  font: 700 13.5px "Noto Serif SC", serif;
+}
+.fe-wp-btn:hover {
+  background: rgba(255, 253, 246, 0.9);
+  border-color: #9e7a34;
+  filter: none;
+}
+.fe-wp-item.eq .fe-wp-nm { color: #1b4386; font-weight: 900; }
+
+/* Outfit Cards inside Left Parchment Scroll */
+.fe-outfit-card {
+  padding: 9px 10px;
+  margin-top: 7px;
+  background: rgba(255, 252, 244, 0.62);
+  border: 1px solid rgba(168, 138, 84, 0.56);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fe-outfit-card.active {
+  border: 1.5px solid #8448dc;
+  background: linear-gradient(120deg, rgba(164, 114, 240, 0.16), rgba(255, 252, 244, 0.85));
+  box-shadow: 0 0 12px rgba(140, 80, 232, 0.26);
+}
+.fe-outfit-card.wip { opacity: 0.62; }
+.fe-outfit-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fe-outfit-top b { font: 900 13.5px "Noto Serif SC", serif; color: #261b0e; }
+.fe-seal-tag {
+  font: 700 10.5px "Noto Serif SC", serif;
+  padding: 1px 7px;
+  border: 1px solid #b4924e;
+  background: #ebe0c4;
+  color: #5a4424;
+}
+.fe-seal-tag.on { background: #6b38bd; color: #fff6ff; border-color: #d8b8ff; }
+
+/* Mini Lavender Stats Footer on Right Sheet */
+.fe-mini-stats {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px 8px;
+  padding: 7px 8px;
+  background: rgba(255, 251, 242, 0.55);
+  border: 1px solid rgba(176, 146, 92, 0.52);
+}
+.fe-ms-cell { display: flex; flex-direction: column; gap: 2px; }
+.fe-ms-top { display: flex; justify-content: space-between; font: 700 11px "Noto Serif SC", serif; color: #5b482e; }
+.fe-ms-top b { color: #261a0d; font-variant-numeric: tabular-nums; font-size: 12px; }
+.fe-ms-bar { height: 4px; background: rgba(94, 76, 52, 0.2); overflow: hidden; }
+.fe-ms-bar i { display: block; height: 100%; background: linear-gradient(90deg, #cdb6f5, #8456d8); }
+
+/* ============================================================================
+ * SUBPAGE 6: 支援羁绊 (Parchment Scroll + Crimson-Gold Wax Seal Rank Badges)
+ * ============================================================================ */
+.fe-support-layout {
+  pointer-events: none;
+  width: min(1240px, 100%);
+  height: 100%;
+  display: grid;
+  grid-template-columns: 452px minmax(0, 1fr);
+  gap: 18px;
+  padding-top: 26px;
+}
+.fe-sup-left {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.fe-sup-scroll-parch {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.fe-sup-item {
+  padding: 10px 12px;
+  background: rgba(255, 251, 242, 0.64);
+  border: 1px solid rgba(168, 138, 84, 0.58);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fe-sup-item.ready {
+  border: 1.5px solid #9652e6;
+  background: linear-gradient(125deg, rgba(168, 118, 240, 0.16), rgba(255, 249, 232, 0.9));
+}
+.fe-sup-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.fe-sup-top b { font: 900 15px "Noto Serif SC", serif; color: #281c0f; }
+.fe-wax-seal {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 900 13px/1 "Noto Serif SC", serif;
+  background: radial-gradient(circle at 35% 30%, #d44a42, #7a1814);
+  color: #fff2cc;
+  border: 2px solid #e6c46e;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+}
+.fe-wax-seal.r0 {
+  background: radial-gradient(circle at 35% 30%, #9c9282, #5e564a);
+  color: #e6dfd0;
+  border-color: #b4a68e;
+}
+
+/* === 3. Bottom Floating Swallowtail Double-Star Hint Ribbon + Console Keys === */
+.fe-bottom-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 22px;
+  pointer-events: none;
+}
+
+.fe-hint-ribbon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: min(520px, 48vw);
+  max-width: 55vw;
+  height: 36px;
+  padding: 0 20px;
+  margin-right: 110px;
+  background: linear-gradient(
+    90deg,
+    rgba(98, 86, 116, 0.94) 0%,
+    rgba(138, 128, 148, 0.92) 10%,
+    rgba(242, 236, 224, 0.95) 24%,
+    rgba(248, 244, 235, 0.96) 50%,
+    rgba(242, 236, 224, 0.95) 76%,
+    rgba(138, 128, 148, 0.92) 90%,
+    rgba(98, 86, 116, 0.94) 100%
+  );
+  border-top: 1.5px solid #9e90a8;
+  border-bottom: 1.5px solid #7e7088;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color: #2c231a;
+  font: 700 13.5px/1 "Noto Serif SC", serif;
+  letter-spacing: 0.06em;
+}
+/* Swallowtail Notched Ribbon Ends (exact Images 1 & 2!) */
+.fe-hint-ribbon::before,
+.fe-hint-ribbon::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 30px;
+  height: 36px;
+  background: linear-gradient(180deg, #5d4f72, #433754);
+  border: 1px solid #9686a8;
+  z-index: -1;
+}
+.fe-hint-ribbon::before {
+  left: -24px;
+  clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%, 36% 50%);
+}
+.fe-hint-ribbon::after {
+  right: -24px;
+  clip-path: polygon(0% 0%, 100% 0%, 64% 50%, 100% 100%, 0% 100%);
+}
+.fe-ribbon-star {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.8));
+}
+.fe-hint-text {
+  padding: 0 14px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fe-console-prompts {
+  position: absolute;
+  right: 22px;
+  bottom: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+.fe-prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 6px;
+  background: rgba(24, 17, 36, 0.88);
+  border: 1px solid rgba(210, 180, 110, 0.65);
+  border-radius: 2px;
+  color: #f4ebd4;
+  font: 700 12px "Noto Serif SC", serif;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+.fe-prompt-chip kbd {
+  padding: 1px 5px;
+  background: #3d2c59;
+  border: 1px solid #c9a658;
+  border-radius: 2px;
+  color: #fff6dc;
+  font: 900 11px "Noto Sans SC", sans-serif;
+}
+
+.fe-toast-msg {
+  flex: none;
+  padding: 5px 10px;
+  background: linear-gradient(90deg, rgba(114, 62, 198, 0.16), rgba(201, 164, 82, 0.16));
+  border: 1px solid #8a4ee0;
+  color: #361963;
+  font: 700 12.5px "Noto Serif SC", serif;
+}
+
+/* ============================================================================
+ * UNIFIED WORLD MAP TOPBAR & IN-BATTLE MENU ☰ POPOVER (Same FE3H Console UI!)
+ * ============================================================================ */
+.wm-topbar {
+  background: linear-gradient(90deg, rgba(28, 19, 42, 0.94), rgba(44, 30, 66, 0.92) 52%, rgba(26, 18, 40, 0.94)) !important;
+  border-bottom: 2px solid #d4b262 !important;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.58), inset 0 -1px 0 rgba(255, 240, 196, 0.3) !important;
+}
+.wm-brand h2 {
+  color: #fff4d2 !important;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 0 14px rgba(176, 128, 240, 0.35) !important;
+}
+.wm-actions button {
+  background: linear-gradient(180deg, rgba(46, 32, 68, 0.94), rgba(28, 19, 44, 0.96)) !important;
+  border: 1.5px solid rgba(214, 184, 112, 0.78) !important;
+  color: #f7eed6 !important;
+}
+.wm-actions button.wm-act-pri {
+  background: linear-gradient(180deg, #f3da96, #c49338) !important;
+  color: #251504 !important;
+  border-color: #fff0be !important;
+}
+.wm-left-rail {
+  background: linear-gradient(180deg, rgba(30, 21, 46, 0.88), rgba(20, 14, 32, 0.92)) !important;
+  border: 1.5px solid rgba(212, 180, 108, 0.76) !important;
+}
+.wm-card {
+  background-color: #ebe0c8 !important;
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 252, 240, 0.25) 0%, rgba(146, 118, 76, 0.3) 100%),
+    var(--fe3h-parchment) !important;
+  background-size: 100% 100%, cover !important;
+  border: 1.5px solid #a8884c !important;
+  box-shadow: 0 18px 44px rgba(8, 5, 3, 0.62), inset 0 0 0 1px rgba(255, 250, 236, 0.74), inset 0 0 0 4px rgba(176, 146, 92, 0.24) !important;
+}
+.wm-launch {
+  background: linear-gradient(180deg, #352354, #201436) !important;
+  border: 1.5px solid #d8b662 !important;
+}
+
+/* In-Battle Top-Left / Top-Right HUD & System Menu Popover ☰ (Aged Parchment + Plum Gold!) */
+.hud-tl-main {
+  background: linear-gradient(90deg, rgba(30, 20, 46, 0.94), rgba(48, 33, 72, 0.88)) !important;
+  border: 1.5px solid #d4b262 !important;
+}
+.hud-cap {
+  background: linear-gradient(180deg, rgba(42, 29, 64, 0.92), rgba(24, 16, 38, 0.95)) !important;
+  border: 1.5px solid rgba(214, 184, 112, 0.76) !important;
+}
+.sys-pop {
+  background-color: #ebe0c8 !important;
+  background-image:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 252, 240, 0.26) 0%, rgba(146, 118, 76, 0.32) 100%),
+    var(--fe3h-parchment) !important;
+  background-size: 100% 100%, cover !important;
+  border: 2px solid #a8884c !important;
+  color: #2c2218 !important;
+  box-shadow: 0 20px 46px rgba(0, 0, 0, 0.68), inset 0 0 0 2px rgba(255, 250, 236, 0.7), inset 0 0 0 4px rgba(176, 146, 92, 0.25) !important;
+}
+.sys-grid button {
+  background: linear-gradient(180deg, rgba(255, 252, 244, 0.85), rgba(235, 220, 188, 0.85)) !important;
+  border: 1px solid #a88644 !important;
+  color: #2b2014 !important;
+}
+.sys-grid button:hover {
+  border-color: #8448dc !important;
+  background: linear-gradient(90deg, rgba(164, 118, 236, 0.22), rgba(255, 252, 244, 0.95)) !important;
+  filter: none !important;
+}
+.sys-log-hd {
+  color: #463218 !important;
+  border-bottom-color: rgba(154, 124, 68, 0.5) !important;
+}
+.sys-pop .log {
+  color: #36291a !important;
+}
+.sys-pop .log p {
+  border-bottom-color: rgba(138, 112, 72, 0.34) !important;
+}
+.sys-keys {
+  color: #5c4932 !important;
+  border-top-color: rgba(154, 124, 68, 0.42) !important;
+}
+
+/* Keep 3D lazy-load toast clear of bottom-right console keycaps */
+.glb-load-toast {
+  top: 62px !important;
+  bottom: auto !important;
+  right: 22px !important;
+  background: rgba(28, 19, 44, 0.92) !important;
+  border: 1px solid rgba(214, 184, 112, 0.72) !important;
+  border-radius: 2px !important;
+}
+
+/* Responsive Adjustments */
+@media (max-width: 1120px) {
+  .fe-3d-layout { grid-template-columns: 300px minmax(0, 1fr) 310px; }
+  .fe-class-layout { grid-template-columns: 290px minmax(0, 1fr); }
+  .fe-skills-layout { grid-template-columns: 320px minmax(0, 1fr); }
+  .fe-status-sheet { grid-template-columns: 1fr 0.9fr 1fr; }
+}
+@media (max-width: 860px) {
+  .fe-3d-layout,
+  .fe-class-layout,
+  .fe-skills-layout,
+  .fe-support-layout,
+  .fe-status-sheet {
+    grid-template-columns: 1fr;
+  }
+  .fe-console-prompts { display: none; }
+}
