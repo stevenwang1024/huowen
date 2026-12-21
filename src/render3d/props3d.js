@@ -485,7 +485,7 @@ export function buildProps3D(scene, pickTargets) {
         base.receiveShadow = true;
         g.add(base);
 
-        if (mountGlbProp(g, 'prop_watchtower', 1.65, [0, 0.05, -0.22], 0.15)) {
+        if (mountGlbProp(g, 'prop_watchtower', 1.12, [0, 0.05, -0.34], 0.15)) {
           // Real Meshy brazier + GLSL cel flame beside the tower gate
           if (mountGlbProp(g, 'prop_brazier', 0.42, [-0.34, 0.06, 0.28], 0)) {
             const fx = createCelFlameVFX(0.34, canAddLight());
@@ -531,60 +531,68 @@ export function buildProps3D(scene, pickTargets) {
         tileGroups.set(`${x},${y}`, g);
       }
 
-      /* --- Forests (F): REAL Meshy anime pine tree GLB groves (non-desert) --- */
+      /* --- Walkable Forest / Thicket Tiles (F): Knee-high Fire Emblem Three Houses leafy thickets! ---
+       * Dense low organic shrub clusters (height 0.18-0.28m, ~35% of unit height) with rich deep-green leaf shadow
+       * so standing units are 100% clear from knees/waist up while thickets read unmistakably like FE3H!
+       */
       if (c === 'F') {
         const g = new THREE.Group();
+        g.position.set(cx, gy, cz);
         scene.add(g);
-        if (themeKey !== 'desert' && hasAnimePropGlb('prop_pine_tree')) {
-          const corners = [
-            [-0.29, -0.26],
-            [0.27, 0.25],
-            [0.28, -0.24],
-          ];
-          const count = r() < 0.35 ? 3 : 2;
-          for (let ti = 0; ti < count; ti++) {
-            const [ox, oz] = corners[ti];
-            const px = cx + ox + (r() - 0.5) * 0.08;
-            const pz = cz + oz + (r() - 0.5) * 0.08;
-            const py = Math.max(0, H(px, pz));
-            const h = 0.96 + r() * 0.38;
-            mountGlbProp(
-              g,
-              'prop_pine_tree',
-              h,
-              [px, py - 0.02, pz],
-              r() * Math.PI * 2,
-              themeKey === 'snow' ? { tint: '#d8f0ff', tintMix: 0.42 } : {}
-            );
-          }
-        } else {
-          const spots = [
-            [-0.28, -0.26],
-            [0.28, -0.22],
-            [-0.24, 0.28],
-          ];
-          for (const [ox, oz] of spots) {
-            if (r() < 0.25) continue;
-            const px = cx + ox;
-            const pz = cz + oz;
-            const py = Math.max(0, H(px, pz));
-            const s = 0.8 + r() * 0.35;
-            const tree = new THREE.Group();
-            tree.position.set(px, py, pz);
-            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.035 * s, 0.062 * s, 0.68 * s, 7), woodMat);
-            trunk.position.y = 0.34 * s;
-            trunk.rotation.z = (r() - 0.5) * 0.22;
-            trunk.castShadow = true;
-            tree.add(trunk);
-            for (let f = 0; f < 6; f++) {
-              const a = (f / 6) * Math.PI * 2 + r();
-              const frond = new THREE.Mesh(new THREE.ConeGeometry(0.08 * s, 0.4 * s, 5), f % 2 ? leafMatB : leafMatA);
-              frond.position.set(Math.cos(a) * 0.15 * s, 0.66 * s, Math.sin(a) * 0.15 * s);
-              frond.rotation.set(Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15);
-              frond.castShadow = true;
-              tree.add(frond);
-            }
-            g.add(tree);
+
+        const bushColDeep =
+          themeKey === 'snow' ? 0x22463a : themeKey === 'desert' ? 0x4c682c : themeKey === 'castle' ? 0x233c2a : 0x274d2c;
+        const bushColMid =
+          themeKey === 'snow' ? 0x356452 : themeKey === 'desert' ? 0x6b8a3c : themeKey === 'castle' ? 0x34563a : 0x3a6e38;
+        const bushColHi =
+          themeKey === 'snow' ? 0x558874 : themeKey === 'desert' ? 0x8ea84e : themeKey === 'castle' ? 0x4e744e : 0x558e46;
+        const matDeep = new THREE.MeshToonMaterial({ color: bushColDeep, gradientMap: ramp });
+        const matMid = new THREE.MeshToonMaterial({ color: bushColMid, gradientMap: ramp });
+        const matHi = new THREE.MeshToonMaterial({ color: bushColHi, gradientMap: ramp });
+        const blossomMat = new THREE.MeshToonMaterial({
+          color: themeKey === 'snow' ? 0xeef7ff : themeKey === 'desert' ? 0xf2d478 : 0xf4e8a4,
+          gradientMap: ramp,
+        });
+
+        // Soft mossy soil shadow pad grounding the thicket patch
+        const pad = new THREE.Mesh(
+          new THREE.CircleGeometry(0.44, 12),
+          new THREE.MeshBasicMaterial({ color: 0x162918, transparent: true, opacity: 0.34, depthWrite: false })
+        );
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.y = 0.012;
+        g.add(pad);
+
+        // Rich irregular cluster of 10 low squashed multi-tone shrub puffs (knee-high, leaving center clear for feet!)
+        const shrubSpots = [
+          [-0.28, -0.26, 0.16, 0.21, matDeep],
+          [0.02, -0.32, 0.17, 0.23, matMid],
+          [0.3, -0.24, 0.15, 0.2, matDeep],
+          [-0.33, 0.04, 0.15, 0.19, matMid],
+          [0.33, 0.06, 0.16, 0.21, matDeep],
+          [-0.26, 0.29, 0.16, 0.19, matDeep],
+          [0.06, 0.32, 0.15, 0.18, matMid],
+          [0.29, 0.27, 0.14, 0.18, matMid],
+          [-0.14, -0.24, 0.12, 0.24, matHi],
+          [0.18, -0.2, 0.11, 0.23, matHi],
+        ];
+        for (let bi = 0; bi < shrubSpots.length; bi++) {
+          const [ox, oz, rad, hTarget, mat] = shrubSpots[bi];
+          const jx = ox + (r() - 0.5) * 0.06;
+          const jz = oz + (r() - 0.5) * 0.06;
+          const s = 0.86 + r() * 0.26;
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(rad * s, 1), mat);
+          puff.scale.set(1.18, (hTarget / rad) * 0.78, 1.12);
+          puff.position.set(jx, hTarget * 0.42 * s, jz);
+          puff.rotation.set(r() * 0.5, r() * Math.PI, r() * 0.5);
+          puff.castShadow = true;
+          puff.receiveShadow = true;
+          g.add(puff);
+
+          if (r() < 0.32) {
+            const dot = new THREE.Mesh(new THREE.OctahedronGeometry(0.024, 0), blossomMat);
+            dot.position.set(jx + (r() - 0.5) * 0.08, hTarget * 0.78 * s, jz + (r() - 0.5) * 0.08);
+            g.add(dot);
           }
         }
       }

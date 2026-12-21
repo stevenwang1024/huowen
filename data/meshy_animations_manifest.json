@@ -1,0 +1,81 @@
+{
+  "updatedAt": "2026-12-21T01:38:52.350Z",
+  "rigTaskId": "01a29509-3ada-7158-9cfa-035701479432",
+  "animationTaskId": "01a2963d-ec52-70fc-a6dd-78b3515b8d17",
+  "output": "public/assets/models/animations/mocap_shared.glb",
+  "bytes": 502920,
+  "clips": [
+    "Combat_Stance",
+    "RunFast",
+    "Right_Hand_Sword_Slash",
+    "Sword_Judgment",
+    "Thrust_Slash",
+    "Charged_Axe_Chop",
+    "Archery_Shot",
+    "Charged_Spell_Cast",
+    "Hit_Reaction",
+    "dying_backwards"
+  ],
+  "actions": [
+    {
+      "action_id": 89,
+      "key": "Combat_Stance",
+      "name": "Combat Idel",
+      "role": "idle"
+    },
+    {
+      "action_id": 16,
+      "key": "RunFast",
+      "name": "Run Fast",
+      "role": "move"
+    },
+    {
+      "action_id": 219,
+      "key": "Right_Hand_Sword_Slash",
+      "name": "Right-hand Sword Slash",
+      "role": "attack_sword"
+    },
+    {
+      "action_id": 102,
+      "key": "Sword_Judgment",
+      "name": "Sword Judgment",
+      "role": "attack_crit"
+    },
+    {
+      "action_id": 240,
+      "key": "Thrust_Slash",
+      "name": "Thrust Slash",
+      "role": "attack_lance"
+    },
+    {
+      "action_id": 237,
+      "key": "Charged_Axe_Chop",
+      "name": "Charged Axe Chop",
+      "role": "attack_axe"
+    },
+    {
+      "action_id": 224,
+      "key": "Archery_Shot",
+      "name": "Archery Shot",
+      "role": "attack_bow"
+    },
+    {
+      "action_id": 125,
+      "key": "Charged_Spell_Cast",
+      "name": "Charged Spell Cast",
+      "role": "cast"
+    },
+    {
+      "action_id": 178,
+      "key": "Hit_Reaction",
+      "name": "Hit Reaction",
+      "role": "hit"
+    },
+    {
+      "action_id": 189,
+      "key": "dying_backwards",
+      "name": "Dying Backwards",
+      "role": "die"
+    }
+  ]
+}

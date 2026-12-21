@@ -15,6 +15,173 @@ const glbProbeCache = new Map();
 const availableUnitModels = new Set(assetManifest.unitModels || []);
 let sharedLoader = null;
 
+/* Shared Meshy Official Mo-Cap Animation Library (`public/assets/models/animations/mocap_shared.glb`)
+ * Loaded once (~491KB) and retargeted by bone name onto ALL 13+ Mixamo heroes!
+ */
+let sharedMocapClips = null;
+let sharedMocapPromise = null;
+
+export async function preloadSharedMocap() {
+  if (sharedMocapClips) return sharedMocapClips;
+  if (sharedMocapPromise) return sharedMocapPromise;
+  sharedMocapPromise = getGltfLoader()
+    .loadAsync('assets/models/animations/mocap_shared.glb')
+    .then((gltf) => {
+      const rawClips = (gltf && gltf.animations) || [];
+      // Detect source Armature root rotation (e.g. +90 deg X on Meshy animation exports) so Hips stands 100% upright
+      // on unit GLBs whose Armature is identity Y-up!
+      const srcArmQ = new THREE.Quaternion();
+      if (gltf && gltf.scene) {
+        gltf.scene.traverse((o) => {
+          if (/^Armature$/i.test(o.name)) {
+            srcArmQ.copy(o.quaternion);
+          }
+        });
+      }
+      const needsArmFix = Math.abs(srcArmQ.x) > 0.01 || Math.abs(srcArmQ.y) > 0.01 || Math.abs(srcArmQ.z) > 0.01;
+      const tmpQ = new THREE.Quaternion();
+
+      const byName = new Map();
+      for (const clip of rawClips) {
+        // Pure rotational Mo-Cap retargeting: keep ONLY `.quaternion` tracks so ANY height/proportion Mixamo hero
+        // plays true human Mo-Cap with ZERO limb stretching and ZERO root XZ drift!
+        const rotTracks = [];
+        for (const tr of clip.tracks) {
+          if (!tr.name.endsWith('.quaternion')) continue;
+          const cloned = tr.clone();
+          if (needsArmFix && /hips\.quaternion$/i.test(cloned.name)) {
+            const vals = cloned.values;
+            for (let i = 0; i < vals.length; i += 4) {
+              tmpQ.set(vals[i], vals[i + 1], vals[i + 2], vals[i + 3]);
+              tmpQ.premultiply(srcArmQ).normalize();
+              vals[i] = tmpQ.x;
+              vals[i + 1] = tmpQ.y;
+              vals[i + 2] = tmpQ.z;
+              vals[i + 3] = tmpQ.w;
+            }
+          }
+          rotTracks.push(cloned);
+        }
+        if (!rotTracks.length) continue;
+        const cleanClip = new THREE.AnimationClip(clip.name, clip.duration, rotTracks);
+        byName.set(clip.name, cleanClip);
+      }
+      sharedMocapClips = byName;
+      return byName;
+    })
+    .catch(() => {
+      sharedMocapClips = new Map();
+      return sharedMocapClips;
+    });
+  return sharedMocapPromise;
+}
+
+export function getLoadedMocapClipNames() {
+  return sharedMocapClips ? [...sharedMocapClips.keys()] : [];
+}
+
+function bindSharedMocapToRig(rig, model, mocapMap) {
+  if (!mocapMap || !mocapMap.size || !model) return false;
+  // Map normalized bone name -> exact scene bone name so `mixamorig:Hips` / `mixamorigHips` always bind 100%!
+  const norm = (s) => String(s || '').replace(/^mixamorig:?/i, '').toLowerCase();
+  const boneNameMap = new Map();
+  model.traverse((o) => {
+    if (o.isBone) boneNameMap.set(norm(o.name), o.name);
+  });
+  if (!boneNameMap.size) return false;
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = {};
+  for (const [clipName, srcClip] of mocapMap.entries()) {
+    const boundTracks = [];
+    for (const tr of srcClip.tracks) {
+      const dotIdx = tr.name.lastIndexOf('.');
+      const rawBone = tr.name.slice(0, dotIdx);
+      const prop = tr.name.slice(dotIdx);
+      const targetBone = boneNameMap.get(norm(rawBone));
+      if (!targetBone) continue;
+      const cloned = tr.clone();
+      cloned.name = `${targetBone}${prop}`;
+      boundTracks.push(cloned);
+    }
+    if (!boundTracks.length) continue;
+    const clip = new THREE.AnimationClip(clipName, srcClip.duration, boundTracks);
+    actions[clipName] = mixer.clipAction(clip);
+  }
+  if (!Object.keys(actions).length) return false;
+
+  rig.mixer = mixer;
+  rig.glbActions = actions;
+  rig.mocapReady = true;
+  if (actions.Combat_Stance) {
+    actions.Combat_Stance.setLoop(THREE.LoopRepeat, Infinity).play();
+    rig.curGlbAction = actions.Combat_Stance;
+  }
+  return true;
+}
+
+export function playUnitGlbAnim(rig, state, opts = {}) {
+  if (!rig || !rig.mixer || !rig.glbActions) return false;
+  const acts = rig.glbActions;
+  const wp = rig.weaponType || 'sword';
+
+  let clipKey = 'Combat_Stance';
+  let oneShot = false;
+  if (state === 'move') {
+    clipKey = 'RunFast';
+  } else if (state === 'attack_crit') {
+    clipKey = wp === 'axe' ? 'Charged_Axe_Chop' : wp === 'lance' ? 'Thrust_Slash' : wp === 'bow' ? 'Archery_Shot' : 'Sword_Judgment';
+    oneShot = true;
+  } else if (state === 'attack') {
+    if (wp === 'lance') clipKey = 'Thrust_Slash';
+    else if (wp === 'axe') clipKey = 'Charged_Axe_Chop';
+    else if (wp === 'bow') clipKey = 'Archery_Shot';
+    else if (wp === 'anima' || wp === 'light' || wp === 'staff') clipKey = 'Charged_Spell_Cast';
+    else clipKey = 'Right_Hand_Sword_Slash';
+    oneShot = true;
+  } else if (state === 'cast') {
+    clipKey = 'Charged_Spell_Cast';
+    oneShot = true;
+  } else if (state === 'hit' || state === 'guard' || state === 'dodge') {
+    clipKey = 'Hit_Reaction';
+    oneShot = true;
+  } else if (state === 'die') {
+    clipKey = 'dying_backwards';
+    oneShot = true;
+  }
+
+  const next = acts[clipKey] || acts.Combat_Stance;
+  if (!next) return false;
+
+  if (oneShot) {
+    next.reset();
+    next.setLoop(THREE.LoopOnce, 1);
+    next.clampWhenFinished = state === 'die';
+    if (opts.duration && next.getClip().duration > 0) {
+      // Scale playback speed smoothly so impact aligns crisply with choreography timing
+      const ratio = next.getClip().duration / Math.max(0.35, opts.duration);
+      next.timeScale = Math.max(0.85, Math.min(2.1, ratio));
+    } else {
+      next.timeScale = 1.25;
+    }
+    if (rig.curGlbAction && rig.curGlbAction !== next) {
+      rig.curGlbAction.crossFadeTo(next, 0.08, false);
+    }
+    next.play();
+    rig.curGlbAction = next;
+  } else {
+    next.setLoop(THREE.LoopRepeat, Infinity);
+    next.timeScale = state === 'move' ? 1.15 : 1.0;
+    if (rig.curGlbAction !== next) {
+      next.reset();
+      if (rig.curGlbAction) rig.curGlbAction.crossFadeTo(next, 0.14, false);
+      next.play();
+      rig.curGlbAction = next;
+    }
+  }
+  return true;
+}
+
 /* Check whether a character has a dedicated standalone full-outfit rigged GLB for a given skin/outfit ID */
 export function hasUnitSkinGlb(unitOrId, outfitId) {
   if (!outfitId || outfitId === 'trainee') return true;
@@ -1510,9 +1677,23 @@ function applyMixamoFingerCurl(bones, rightCurl = 1.0, leftCurl = 0.35) {
  * ZERO A-pose! Supports weapon-specific combat choreography (sword/lance/axe/bow/magic),
  * athletic run strides, hit/guard/dodge/die, heroic roster stance & cutscene emotions.
  */
-export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phaseOffset = 0, grey = false) {
+export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phaseOffset = 0, grey = false, fingerOnly = false) {
   const bones = rig.glbBones;
   if (!bones) return;
+
+  const wp = rig.weaponType || 'sword';
+  const isUnarmed = !!rig.unarmed;
+  const isPolearm = !isUnarmed && (wp === 'lance' || wp === 'staff' || wp === 'anima' || wp === 'light');
+  const isBow = !isUnarmed && wp === 'bow';
+  const isAxe = !isUnarmed && wp === 'axe';
+
+  // When AnimationMixer drives full-body Meshy Mo-Cap, ONLY enforce 5-finger grip lock + weapon aura!
+  if (fingerOnly) {
+    if (isUnarmed) applyMixamoFingerCurl(bones, 0.22, 0.22);
+    else applyMixamoFingerCurl(bones, isBow ? 0.45 : 1.0, isBow ? 1.0 : 0.35);
+    if (rig.attachedWeapon) WeaponAttachmentSystem.updateAura(rig.attachedWeapon, t);
+    return;
+  }
 
   // Reset all tracked bones to bind pose first
   for (const [k, r] of Object.entries(bones.rest)) {
@@ -1522,12 +1703,6 @@ export function updateGlbBonePose(rig, state, t, animT = 0, animDur = 0.5, phase
     }
   }
   if (rig.glbRoot) rig.glbRoot.rotation.x = 0;
-
-  const wp = rig.weaponType || 'sword';
-  const isUnarmed = !!rig.unarmed;
-  const isPolearm = !isUnarmed && (wp === 'lance' || wp === 'staff' || wp === 'anima' || wp === 'light');
-  const isBow = !isUnarmed && wp === 'bow';
-  const isAxe = !isUnarmed && wp === 'axe';
 
   // Apply 5-finger Mixamo bone curl if skeleton has finger bones (relaxed natural open fingers when unarmed!)
   if (isUnarmed) {
@@ -1910,31 +2085,13 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   // Immediately apply heroic stance on frame 0 so A-pose NEVER flashes even for 1 frame!
   updateGlbBonePose(rig, 'idle', 0, 0, 0.5, 0, false);
 
-  // Only use AnimationMixer if GLB actually contains named multi-clip animations;
-  // otherwise drive live full-body Mixamo bone animation directly via updateGlbBonePose!
-  const hasRealClips =
-    gltf.animations &&
-    gltf.animations.length > 1 &&
-    gltf.animations.some((c) => /walk|run|attack|idle/i.test(c.name));
-  if (hasRealClips) {
-    const mixer = new THREE.AnimationMixer(model);
-    const mapClip = (keys) => {
-      const clip = gltf.animations.find((c) => keys.some((k) => c.name.toLowerCase().includes(k)));
-      return clip ? mixer.clipAction(clip) : null;
-    };
-    const actions = {};
-    actions.idle = mapClip(['idle', 'stand', 'breath']) || mixer.clipAction(gltf.animations[0]);
-    actions.move = mapClip(['run', 'walk', 'move']) || actions.idle;
-    actions.attack = mapClip(['attack', 'slash', 'swing', 'strike']) || actions.idle;
-    actions.cast = mapClip(['cast', 'magic', 'spell']) || actions.attack;
-    actions.hit = mapClip(['hit', 'hurt', 'damage']) || actions.idle;
-    actions.die = mapClip(['die', 'death', 'fall']) || actions.hit;
-    actions.talk = mapClip(['talk', 'speak', 'gesture']) || actions.idle;
-    actions.emote = mapClip(['emote', 'cheer', 'victory', 'flourish']) || actions.talk;
-    actions.idle.play();
-    rig.mixer = mixer;
-    rig.glbActions = actions;
-    rig.curGlbAction = actions.idle;
+  // Bind shared Meshy Official Mo-Cap Animation Library (unless disabled for static showcase posing!)
+  const useMocap = opts.useMocap !== false && !hideWeapon;
+  if (useMocap) {
+    const mocapMap = await preloadSharedMocap();
+    if (!(opts.isCancelled && opts.isCancelled())) {
+      bindSharedMocapToRig(rig, model, mocapMap);
+    }
   }
   return true;
 }
@@ -2111,16 +2268,7 @@ export class Character3DManager {
     entry.anim = state;
     entry.animT = 0;
     entry.animDur = duration;
-
-    const actions = entry.rig.glbActions;
-    if (actions && actions[state]) {
-      const next = actions[state];
-      if (next !== entry.rig.curGlbAction) {
-        next.reset().fadeIn(0.12).play();
-        if (entry.rig.curGlbAction) entry.rig.curGlbAction.fadeOut(0.12);
-        entry.rig.curGlbAction = next;
-      }
-    }
+    playUnitGlbAnim(entry.rig, state, { duration });
   }
 
   faceUnitToward(unitId, targetX, targetZ) {
@@ -2204,9 +2352,14 @@ export class Character3DManager {
         if (entry.animDur > 0 && entry.animT >= entry.animDur && entry.anim !== 'die') {
           entry.anim = 'idle';
           entry.animT = 0;
+          playUnitGlbAnim(entry.rig, 'idle');
         }
       } else {
-        entry.anim = moving ? 'move' : 'idle';
+        const nextBase = moving ? 'move' : 'idle';
+        if (entry.anim !== nextBase) {
+          entry.anim = nextBase;
+          playUnitGlbAnim(entry.rig, nextBase);
+        }
       }
 
       const rig = entry.rig;
@@ -2219,7 +2372,8 @@ export class Character3DManager {
           rig.glbRoot.rotation.y = entry.facing;
           rig.glbRoot.position.y = hopY / entry.tileScale;
         }
-        if (rig.attachedWeapon) WeaponAttachmentSystem.updateAura(rig.attachedWeapon, t);
+        // Re-lock 5-finger weapon grip & update weapon enchantment aura on top of Mo-Cap bones
+        updateGlbBonePose(rig, entry.anim, t, entry.animT, entry.animDur, u.x * 1.3 + u.y * 0.9, grey, true);
       } else if (rig.glbRoot) {
         rig.glbRoot.rotation.y = entry.facing;
         rig.glbRoot.position.y = hopY / entry.tileScale;

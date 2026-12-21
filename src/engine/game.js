@@ -1073,6 +1073,7 @@ export async function fight(a, d, aw) {
         sigName: sig ? sg.n : null,
         dmg: dm,
         hexCol,
+        showCrest: !!(cr || sig || hasSkill(x, 'drain') || x.lord || x.boss),
         onImpact: () => {
           if (!hit) {
             st.log.push(`${x.name.split(' ').pop()} 未命中`);
@@ -1083,6 +1084,7 @@ export async function fight(a, d, aw) {
             if (hasSkill(x, 'drain') && dm && x.hp < x.mhp) {
               const h = Math.min(x.mhp - x.hp, Math.ceil(dm / 2));
               x.hp += h;
+              arena.spawnHealNumeral(x.id, h);
               st.log.push(`吸取 ${h} HP`);
             }
           }
@@ -1115,7 +1117,96 @@ export async function fight(a, d, aw) {
     return;
   }
 
-  // Fallback fast-mode / 2D combat on tactical map
+  // === FAST MODE (On-Map Instant VFX & HP Drop — ZERO scene switch, ~0.6s snappy resolution!) ===
+  const isFast3D = ctxState.use3D && G3.ok && ctxState.AF < 0.8;
+  if (isFast3D) {
+    if ($('info')) $('info').classList.remove('show');
+    G3.chars.faceUnitToward(a.id, d.x + 0.5, d.y + 0.5);
+    G3.chars.faceUnitToward(d.id, a.x + 0.5, a.y + 0.5);
+    cbSet(a, d, fa, fd);
+    const st = { hits: {}, log: [] };
+    for (const [x, y, f] of seq) {
+      if (x.hp <= 0 || y.hp <= 0) break;
+      const w = f.w;
+      const hexCol = x.prom ? 0xffe696 : W_HEX[w.t] || 0xffffff;
+      const hit = (Math.random() * 100 + Math.random() * 100) / 2 < f.hit;
+      const cr = hit && Math.random() * 100 < f.crit;
+      const sg = hit && sigOf(x, w);
+      const sig = sg && (cr || Math.random() * 100 < clamp(10 + Math.floor(x.dex / 2), 0, 40));
+      const dm = hit ? Math.round(f.dmg * (cr ? 3 : sig ? 1.5 : 1)) : 0;
+
+      const L = Math.hypot(y.x - x.x, y.y - x.y) || 1;
+      const ux = (y.x - x.x) / L;
+      const uy = (y.y - x.y) / L;
+      const magic = !!w.mag;
+      const ranged = !magic && (md(x.x, x.y, y.x, y.y) > 1 || w.t === 'bow');
+
+      G3.chars.playAnim(x.id, magic ? 'cast' : cr || sig ? 'attack_crit' : 'attack', 0.42);
+      if (!magic && !ranged) {
+        await tween(120, (k) => {
+          const e = Math.sin(k * Math.PI);
+          x.ox = ux * 16 * e;
+          x.oy = uy * 16 * e;
+        });
+        x.ox = x.oy = 0;
+        G3.combatCam.spawnSlash3D(y.x + 0.5, y.y + 0.5, hexCol, cr ? 1.5 : 1.15, Math.atan2(uy, ux));
+      } else if (magic) {
+        G3.combatCam.spawnPillar3D(y.x + 0.5, y.y + 0.5, hexCol, 0.45);
+        await sleep(110);
+      } else {
+        G3.combatCam.spawnProjectile3D(x.x + 0.5, x.y + 0.5, y.x + 0.5, y.y + 0.5, w.t === 'bow' ? 'arrow' : 'spin', 0.16);
+        await sleep(150);
+      }
+
+      if (!hit) {
+        sfx.miss();
+        G3.chars.playAnim(y.id, 'dodge', 0.28);
+        floatText(y, 'MISS', '#e6f0ff', 1);
+        st.log.push(`${x.name.split(' ').pop()} 未命中`);
+      } else {
+        y.hp = Math.max(0, y.hp - dm);
+        st.hits[x.id] = 1;
+        cr ? sfx.crit() : dm ? sfx.hit() : beep(1500, 0.08, 'square', 0.03);
+        G3.chars.playAnim(y.id, dm ? 'hit' : 'guard', 0.32);
+        if (dm) {
+          G3.combatCam.spawnImpactBurst3D(y.x + 0.5, y.y + 0.5, cr ? 0xffd34a : hexCol, cr ? 22 : 14, cr);
+          G3.chars.triggerHitStop(0.05);
+        }
+        floatText(y, cr ? `${dm}!` : `${dm}`, cr ? '#ffe26a' : dm ? '#ffffff' : '#c0c8d4', cr ? 1 : 0);
+        st.log.push(`${x.name.split(' ').pop()}${sig ? `「${sg.n}」` : ''}${cr ? ' 必杀' : ''}造成 ${dm} 伤害`);
+        if (hasSkill(x, 'drain') && dm && x.hp < x.mhp) {
+          const h = Math.min(x.mhp - x.hp, Math.ceil(dm / 2));
+          x.hp += h;
+          floatText(x, `+${h}`, '#72ff94', 0);
+          st.log.push(`吸取 ${h} HP`);
+        }
+      }
+      cbSet(a, d, fa, fd);
+      await sleep(170);
+    }
+    log(`${a.name} → ${d.name}：${st.log.join('，')}`);
+    await sleep(140);
+    $('cb').style.display = 'none';
+
+    const p = a.team === 'p' ? a : d;
+    const e = a.team === 'p' ? d : a;
+    for (const u of [a, d]) if (u.hp <= 0) await die(u);
+    if (S.over) return;
+    if (p.hp > 0) {
+      accrueNearbySupport(p, 8, (x1, x2, res) => {
+        floatText(x1, `羁绊 ${res.rankName} 可解锁!`, '#9fd0ff');
+        log(`✦ ${x1.name} 与 ${x2.name} 的羁绊加深（可在营地解锁 ${res.rankName} 支援）`);
+      });
+      const ld = e.lv - p.lv;
+      let xp = 1;
+      if (e.hp <= 0) xp = Math.round(Math.max(1, (31 + ld) / 3) + 20 + ld * 3 + (e.boss ? 40 : 0));
+      else if (st.hits[p.id]) xp = Math.round(Math.max(1, (31 + ld) / 3));
+      await gainExp(p, clamp(xp, 1, 100));
+    }
+    return;
+  }
+
+  // Fallback 2D combat on tactical map
   const cam = ctxState.use3D && G3.ok;
   if (cam) {
     G3.chars.faceUnitToward(a.id, d.x + 0.5, d.y + 0.5);

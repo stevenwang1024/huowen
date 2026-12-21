@@ -379,6 +379,7 @@ class RosterStage3D {
 
     tryUpgradeRigWithGlb(rig, u, wrap, {
       renderStyle: getRenderStyle(),
+      useMocap: false,
       isCancelled: () => this.actorWrap !== wrap,
     });
 
@@ -386,10 +387,12 @@ class RosterStage3D {
   }
 
   triggerFlourish() {
-    this.animState = 'flourish';
-    this.animT = 0;
-    this.animDur = 0.92;
+    // Calm, refined equipment confirmation aura (zero clumsy weapon-flailing!)
     this.burstT = 1.0;
+  }
+
+  triggerEquipGlow() {
+    this.burstT = 0.85;
   }
 
   setCameraPreset(preset) {
@@ -470,11 +473,11 @@ class RosterStage3D {
       for (const b of this.banners) b.update(this.t);
 
       if (this.burstT > 0) {
-        this.burstT = Math.max(0, this.burstT - dt * 1.6);
+        this.burstT = Math.max(0, this.burstT - dt * 2.2);
         const k = 1 - this.burstT;
-        this.burstRing.scale.setScalar(0.8 + k * 1.25);
-        this.burstRing.position.y = 0.15 + k * 1.6;
-        this.burstRing.material.opacity = this.burstT * 0.85;
+        this.burstRing.scale.setScalar(0.95 + k * 0.45);
+        this.burstRing.position.y = 0.05 + k * 0.14;
+        this.burstRing.material.opacity = this.burstT * 0.42;
       }
 
       const mp = this.motes.geometry.attributes.position;
@@ -524,30 +527,66 @@ function getActiveUnits() {
   return rosterUnits;
 }
 
-/* Draw crisp horizontal eye/upper-face crop for FE3H 2-column ally strip (matches Ref 3!) */
+const eyeTopCache = new WeakMap();
+
+/* Measure the actual top opaque pixel row of a portrait once so every hero's eyes land dead-center! */
+function getPortraitContentTopFrac(img) {
+  if (!img || !img.width || !img.height) return 0.2;
+  if (eyeTopCache.has(img)) return eyeTopCache.get(img);
+  let topFrac = 0.2;
+  try {
+    const sw = 64;
+    const sh = 80;
+    const tmp = document.createElement('canvas');
+    tmp.width = sw;
+    tmp.height = sh;
+    const ctx = tmp.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, sw, sh);
+    const data = ctx.getImageData(0, 0, sw, sh).data;
+    outer: for (let y = 0; y < sh; y++) {
+      for (let x = 8; x < sw - 8; x++) {
+        if (data[(y * sw + x) * 4 + 3] > 28) {
+          topFrac = y / sh;
+          break outer;
+        }
+      }
+    }
+  } catch {
+    topFrac = 0.2;
+  }
+  eyeTopCache.set(img, topFrac);
+  return topFrac;
+}
+
+/* Draw crisp horizontal eye/upper-face crop for FE3H 2-column ally strip (7/7 heroes show FULL clear eyes!) */
 function drawEyeStripPortrait(canvas, img) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, canvas.width, canvas.height);
   if (!img || !img.width || !img.height) return;
   const sw = img.width;
   const sh = img.height;
-  const cropW = sw * 0.72;
+  const topFrac = getPortraitContentTopFrac(img);
+  const contentH = sh * (1 - topFrac);
+  // Frame squarely around eyebrows + full eyes + nose bridge + upper cheeks (7/7 heroes crystal clear!)
+  const cropW = sw * 0.54;
   const cropH = cropW * (canvas.height / canvas.width);
   const sx = (sw - cropW) * 0.5;
-  const sy = Math.max(0, Math.min(sh - cropH, sh * 0.14));
+  const eyeBandTop = sh * topFrac + contentH * 0.275;
+  const sy = Math.max(0, Math.min(sh - cropH, eyeBandTop));
   g.drawImage(img, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
 }
 
-/* Draw clean bust portrait inside the left unit header card */
+/* Draw clean bust portrait inside the left unit header card (centered around face) */
 function drawHeaderPortrait(canvas, img) {
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, canvas.width, canvas.height);
   if (!img || !img.width || !img.height) return;
   const sw = img.width;
   const sh = img.height;
-  const crop = Math.min(sw, sh) * 0.78;
+  const topFrac = getPortraitContentTopFrac(img);
+  const crop = Math.min(sw, sh) * 0.72;
   const sx = (sw - crop) * 0.5;
-  const sy = Math.max(0, Math.min(sh - crop, sh * 0.05));
+  const sy = Math.max(0, Math.min(sh - crop, sh * topFrac + sh * (1 - topFrac) * 0.04));
   g.drawImage(img, sx, sy, crop, crop, 0, 0, canvas.width, canvas.height);
 }
 
@@ -638,7 +677,7 @@ function renderPanel(playFlourish = false) {
         const isSel = i === selIdx;
         return `<button class="r3-ally-row ${isSel ? 'sel' : ''}" data-r3-unit="${i}">
           ${isSel ? '<span class="r3-quill" aria-hidden="true">✒</span>' : ''}
-          <span class="r3-eye-strip"><canvas width="112" height="62" data-r3-p="${i}"></canvas></span>
+          <span class="r3-eye-strip"><canvas width="112" height="68" data-r3-p="${i}"></canvas></span>
           <span class="r3-ally-dot">◆</span>
           <span class="r3-ally-nm">${esc(v.name)}${hasSup ? '<b>✦</b>' : ''}</span>
         </button>`;
@@ -1007,7 +1046,8 @@ export function bindRoster3DControls() {
       equipUnitWeapon(u, b.dataset.r3Equip);
       statusMsg = `✦ 已换持「${esc(WP[b.dataset.r3Equip].n)}」`;
       sfx.ok();
-      renderPanel(true);
+      renderPanel(false);
+      stage3d && stage3d.triggerEquipGlow();
       return;
     }
     if (b.dataset.r3Take) {

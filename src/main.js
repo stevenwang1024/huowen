@@ -32,7 +32,7 @@ import { bindDialogueControls } from './ui/dialogue.js';
 import { story, bindVnControls, getCutsceneStage } from './ui/vn.js';
 import { openCamp, openWorldRoster, bindCampControls, getRosterStage } from './ui/campUI.js';
 import { refreshRosterRenderStyle, previewNamedActorInRoster } from './ui/roster3dUI.js';
-import { getRenderStyle, setRenderStyle } from './render3d/character3d.js';
+import { getRenderStyle, setRenderStyle, preloadSharedMocap, getLoadedMocapClipNames } from './render3d/character3d.js';
 import {
   openWorldMap,
   closeWorldMap,
@@ -337,6 +337,7 @@ window.HW = {
     getWorldMapInstance,
     getRosterStage,
     getDuelArena3D,
+    getLoadedMocapClipNames,
     previewNamedActorInRoster,
     getRenderStyle,
     setRenderStyle: (s) => {
@@ -370,6 +371,7 @@ loadAssets((n, t) => {
   $('ld').textContent = `正在载入素材 ${n} / ${t}`;
 }).then(() => {
   preloadWeaponModels();
+  preloadSharedMocap();
   if ($('titleArt')) $('titleArt').style.backgroundImage = `url("assets/img/title_keyart.webp")`;
   $('ld').textContent = '';
   $('bStart').disabled = false;
