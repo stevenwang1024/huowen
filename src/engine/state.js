@@ -159,7 +159,7 @@ export function floatText(u, s, c, big) {
 }
 
 export const phaseBgm = (ph) =>
-  ctxState.CH && (ctxState.CH.id === 'ch4' || (ctxState.S && ctxState.S.bossBgm))
+  ctxState.CH && (ctxState.CH.id === 'ch12' || ctxState.CH.id === 'ch4' || (ctxState.S && ctxState.S.bossBgm))
     ? 'boss'
     : ph === 'player'
       ? 'player'

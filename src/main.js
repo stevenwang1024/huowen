@@ -1,10 +1,10 @@
 import './styles/main.css';
 import { DIFF, GAME_MODES } from '../data/constants.js';
-import { CHS } from '../data/chapters.js';
+import { CHS, PARALOGUES } from '../data/chapters.js';
 import { STORY } from '../data/story.js';
 import { ctxState, setChapter, setDifficulty, setGameMode, atkW } from './engine/state.js';
 import { calc, forecast } from './engine/combat.js';
-import { resetFallenForNewRun } from './engine/camp.js';
+import { resetFallenForNewRun, getFlags, setFlag, isTrueEndingMet } from './engine/camp.js';
 import { getSupportsForUnit } from './engine/supports.js';
 import {
   initChapter,
@@ -24,13 +24,14 @@ import {
   talkUnit,
   pillageTile,
   bindMenuClick,
+  registerEpilogueNav,
 } from './engine/game.js';
 import { beep, sfx, toggleSfx } from './audio/sfx.js';
 import { MUS } from './audio/bgm.js';
 import { IMG, EXPR_IMG, loadAssets } from './ui/assets.js';
 import { syncHud, hideAll } from './ui/hud.js';
 import { bindDialogueControls } from './ui/dialogue.js';
-import { story, bindVnControls, getCutsceneStage } from './ui/vn.js';
+import { story, showEpilogueScroll, bindVnControls, getCutsceneStage } from './ui/vn.js';
 import { openCamp, openWorldRoster, bindCampControls, getRosterStage } from './ui/campUI.js';
 import { refreshRosterRenderStyle, previewNamedActorInRoster } from './ui/roster3dUI.js';
 import { getRenderStyle, setRenderStyle, preloadSharedMocap, getLoadedMocapClipNames } from './render3d/character3d.js';
@@ -87,15 +88,23 @@ function drawTitle() {
       )
       .join('');
   }
-  $('pCh').innerHTML = CHS.map(
+  const highlightSet = new Set([0, 4, 6, 7, 10, 12]);
+  const mainBtns = CHS.map(
     (c, i) =>
-      `<button data-c="${i}" class="${i === ctxState.SELCH ? 'sel' : ''}" ${
-        i > ctxState.PROG ? 'disabled title="通关上一章后解锁"' : ''
-      }>${c.n}<small>${i > ctxState.PROG ? '🔒 未解锁' : c.t}</small></button>`
+      `<button data-c="${i}" class="${i === ctxState.SELCH ? 'sel' : ''} ${highlightSet.has(i) ? 'hl' : ''}" title="${
+        i <= ctxState.PROG ? '已解锁' : '鉴赏直跳试玩'
+      }">${c.n}${highlightSet.has(i) ? ' ★' : ''}<small>${c.t}</small></button>`
   ).join('');
+  const paraBtns = Object.values(PARALOGUES)
+    .map(
+      (p) =>
+        `<button data-side="${p.sideId}" class="side-jump" title="外传鉴赏直跳">${p.n} ✦<small>${p.t}</small></button>`
+    )
+    .join('');
+  $('pCh').innerHTML = `<div class="ch-jump-hd">主线 13 章 + 3 外传 · 章节快速跳转 / 鉴赏试玩（点击任意关即刻试玩）</div><div class="ch-jump-grid">${mainBtns}${paraBtns}</div>`;
   const chBtn = $('bTitleChToggle');
   if (chBtn && CHS[ctxState.SELCH]) {
-    chBtn.textContent = `${CHS[ctxState.SELCH].n} ▾`;
+    chBtn.textContent = `章节快速跳转：${CHS[ctxState.SELCH].n} ▾`;
   }
 }
 
@@ -204,6 +213,10 @@ bindWorldMapControls({
   onOpenRoster: (tab, onClose) => openWorldRoster(tab, onClose),
   onToTitle: () => toTitle(),
 });
+registerEpilogueNav({
+  onWorldMap: () => enterWorldMap(),
+  onTitle: () => toTitle(),
+});
 bindInput({ confirm, cancel, curW, rewind, endTurn });
 
 if ($('bWorld')) {
@@ -279,10 +292,17 @@ if ($('pMode')) {
 $('pCh').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
+  if (b.dataset.side && PARALOGUES[b.dataset.side]) {
+    if ($('titleChPop')) $('titleChPop').classList.remove('open');
+    sfx.ok();
+    begin(PARALOGUES[b.dataset.side]);
+    return;
+  }
   ctxState.SELCH = +b.dataset.c;
   drawTitle();
   if ($('titleChPop')) $('titleChPop').classList.remove('open');
-  sfx.sel();
+  sfx.ok();
+  begin(ctxState.SELCH);
 };
 if ($('bTitleChToggle') && $('titleChPop')) {
   $('bTitleChToggle').onclick = (e) => {
@@ -329,7 +349,13 @@ window.HW = {
     EXPR_IMG,
     MUS,
     story,
+    showEpilogueScroll,
     STORY,
+    CHS,
+    PARALOGUES,
+    getFlags,
+    setFlag,
+    isTrueEndingMet,
     openCamp,
     openWorldRoster,
     openWorldMap: enterWorldMap,

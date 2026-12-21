@@ -215,6 +215,7 @@ export const SN = {
 export const TEAM = {
   p: { c: '#3d6fc2', hex: 0x3d6fc2, bg: ['#dfe8f3', '#9fb4d4'] },
   e: { c: '#c2443a', hex: 0xc2443a, bg: ['#f1dcd4', '#c79a90'] },
+  a: { c: '#4a9e5c', hex: 0x4a9e5c, bg: ['#dff3e4', '#98cfa6'] },
 };
 
 export const SKIN = [

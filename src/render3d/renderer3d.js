@@ -650,7 +650,7 @@ export function resetCamera3D() {
   if (!G3.ok) return;
   G3.yawT = DEFAULT_YAW;
   G3.pitchT = DEFAULT_PITCH;
-  G3.distT = clamp(G3.fit * 0.72, 13.5, 22.5);
+  G3.distT = clamp(G3.fit * 0.72, 13.5, 25.0);
   G3.camTargetT.copy(getDefaultCameraTarget());
 }
 

@@ -26,6 +26,7 @@ function assetManifestPlugin() {
         propModels: scanPublicDir('assets/models/props', '.glb'),
         weaponModels: scanPublicDir('assets/models/weapons', '.glb'),
         portraits: scanPublicDir('assets/img/portraits', '.webp'),
+        cgs: scanPublicDir('assets/img/cg', '.webp'),
       };
       return `export default ${JSON.stringify(manifest)};`;
     },

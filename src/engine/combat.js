@@ -34,7 +34,11 @@ export function calc(a, aw, d, dw, dx, dy, ax = a.x, ay = a.y) {
       (!aw.mag && hasBossPassive(d, 'sky_shield') ? 2 : 0)
   );
   if (aw.mag && hasBossPassive(d, 'soul_ward')) {
-    dmg = Math.floor(dmg * 0.5); // 伊索尔德「蚀魂结界」受到魔法伤害减半
+    // Ch12 Isolde's soul_ward weakens as each of the 4 Memory Crystals is shattered!
+    const broken = ctxState.CH && ctxState.CH.isFinale && ctxState.S ? ctxState.S.crystalsBroken || 0 : 0;
+    const remRatio = Math.max(0, 4 - broken) / 4; // 1.0 -> 0.75 -> 0.5 -> 0.25 -> 0
+    const mult = 1 - 0.5 * remRatio;
+    dmg = Math.floor(dmg * mult);
   }
 
   const hit = clamp(
@@ -51,7 +55,10 @@ export function calc(a, aw, d, dw, dx, dy, ax = a.x, ay = a.y) {
     100
   );
 
-  const critImmune = hasSkill(d, 'lucky') || hasBossPassive(d, 'soul_ward');
+  const soulWardActive =
+    hasBossPassive(d, 'soul_ward') &&
+    !(ctxState.CH && ctxState.CH.isFinale && ctxState.S && (ctxState.S.crystalsBroken || 0) >= 4);
+  const critImmune = hasSkill(d, 'lucky') || soulWardActive;
   const crit = critImmune
     ? 0
     : clamp(

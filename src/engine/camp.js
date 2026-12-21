@@ -27,6 +27,7 @@ if (!CAMP) {
     skirmishSeed: 1,
     worldNode: 'node_ch0',
     partyGlobal: {},
+    flags: {},
   };
 }
 if (!CAMP.sup) CAMP.sup = {};
@@ -41,9 +42,37 @@ if (!CAMP.clearedSide) CAMP.clearedSide = [];
 if (!CAMP.skirmishSeed) CAMP.skirmishSeed = 1;
 if (!CAMP.worldNode) CAMP.worldNode = 'node_ch0';
 if (!CAMP.partyGlobal) CAMP.partyGlobal = {};
+if (!CAMP.flags) CAMP.flags = {};
 
 export function getCamp() {
   return CAMP;
+}
+
+export function getFlags() {
+  if (!CAMP.flags) CAMP.flags = {};
+  return CAMP.flags;
+}
+
+export function getFlag(k) {
+  return !!(CAMP.flags && CAMP.flags[k]);
+}
+
+export function setFlag(k, v = true) {
+  if (!CAMP.flags) CAMP.flags = {};
+  CAMP.flags[k] = v;
+  if (ctxState.S) {
+    if (!ctxState.S.flags) ctxState.S.flags = {};
+    ctxState.S.flags[k] = v;
+  }
+  saveCamp();
+  return v;
+}
+
+export function isTrueEndingMet() {
+  const f = getFlags();
+  if (!f.trustedJulian || !f.shatteredAllCrystals) return false;
+  const score = [f.savedLina, f.recruitedRaven, f.trustedJulian, f.recruitedZahad, f.shatteredAllCrystals, f.gotWintersongBell].filter(Boolean).length;
+  return score >= 3;
 }
 
 export function cu(name) {
@@ -269,13 +298,13 @@ export function mkEnemy(sp) {
     unitId: sp.unitId || t.unitId || sp.c,
     name: sp.name || t.n,
     cls: sp.cls || t.cls || sp.c,
-    team: 'e',
+    team: sp.team || 'e',
     x: sp.x,
     y: sp.y,
     lv,
     s: sp.s || grow(t.s, t.g, lv - t.lv),
-    mov: sp.mov || t.mov,
-    wps: sp.w || t.w,
+    mov: sp.mov != null ? sp.mov : t.mov,
+    wps: sp.w != null ? [...sp.w] : [...t.w],
     ai: sp.ai || 'charge',
     groupId: sp.groupId || null,
     chargeTurn: sp.chargeTurn || 0,
@@ -285,21 +314,47 @@ export function mkEnemy(sp) {
     boss: sp.boss,
     part: sp.part,
     look: sp.look || t.look,
+    isCrystal: !!sp.isCrystal,
+    crystalIdx: sp.crystalIdx != null ? sp.crystalIdx : null,
+    escortTarget: sp.escortTarget || null,
+    phase2Ready: !!sp.phase2Ready,
+    phase2Done: false,
   });
-  e.hp = e.mhp = Math.max(8, Math.round(e.mhp * DF.ehp));
-  for (const k of ['str', 'mag']) if (e[k] > 0) e[k] = Math.max(1, e[k] + DF.eatk);
-  e.spd = Math.max(0, e.spd + DF.espd);
-  e.dex = Math.max(0, e.dex + DF.espd);
-  e.def = Math.max(0, e.def + DF.edef);
-  e.res = Math.max(0, e.res + DF.edef);
-  if (DF.guard && e.ai === 'charge' && !e.boss && !sp.rf) e.ai = 'guard';
+  if (!e.isCrystal && e.team === 'e') {
+    e.hp = e.mhp = Math.max(8, Math.round(e.mhp * DF.ehp));
+    for (const k of ['str', 'mag']) if (e[k] > 0) e[k] = Math.max(1, e[k] + DF.eatk);
+    e.spd = Math.max(0, e.spd + DF.espd);
+    e.dex = Math.max(0, e.dex + DF.espd);
+    e.def = Math.max(0, e.def + DF.edef);
+    e.res = Math.max(0, e.res + DF.edef);
+    if (DF.guard && e.ai === 'charge' && !e.boss && !sp.rf) e.ai = 'guard';
+  }
   return e;
 }
 
+export function mkAllyFromTemplate(name, x, y, plv = 0, team = 'a') {
+  const tpl = PL.find((p) => p.name === name) || RECRUIT_PL[name];
+  if (!tpl) return null;
+  const o = JSON.parse(JSON.stringify(tpl));
+  const lvBoost = Math.max(0, plv);
+  o.s = grow(o.s, o.gr, lvBoost);
+  o.lv += lvBoost;
+  const u = makeUnit({ ...o, team, x, y, vul: ctxState.DF.vul });
+  applyCamp(u);
+  if (!u.prom && u.lv >= PROM_LV) doPromote(u);
+  return u;
+}
+
 export function buildPersistentRoster(minPlv = 0) {
-  const templates = [...PL];
+  const prog = ctxState.PROG || 0;
+  const templates = PL.filter(
+    (p) => (p.joinCh || 0) <= prog || (CAMP.recruited && CAMP.recruited.includes(p.name))
+  );
   if (CAMP.recruited && CAMP.recruited.includes('雷文') && RECRUIT_PL.雷文) {
     templates.push(RECRUIT_PL.雷文);
+  }
+  if (CAMP.recruited && CAMP.recruited.includes('扎哈德') && RECRUIT_PL.扎哈德) {
+    templates.push(RECRUIT_PL.扎哈德);
   }
   const activeTemplates = templates.filter(
     (p) => p.lord || ctxState.MODE !== 'classic' || !(CAMP.fallen && CAMP.fallen.includes(p.name))
@@ -307,7 +362,7 @@ export function buildPersistentRoster(minPlv = 0) {
   const gParty = CAMP.partyGlobal || {};
   return activeTemplates.map((p, i) => {
     const o = JSON.parse(JSON.stringify(p));
-    const lvBoost = Math.max(0, minPlv - (p.name === '雷文' ? 2 : 0));
+    const lvBoost = Math.max(0, minPlv - (p.joinCh || 0));
     o.s = grow(o.s, o.gr, lvBoost);
     o.lv += lvBoost;
     const saved = gParty[o.name];
@@ -346,10 +401,51 @@ export function buildRoster() {
   const gParty = CAMP.partyGlobal || {};
   ctxState.S_carry = 0;
 
-  // Build active player roster: core 7 + recruited allies minus permanent classic casualties
-  const templates = [...PL];
-  if ((CHI >= 3 || CH.isSide || CH.isSkirmish) && CAMP.recruited && CAMP.recruited.includes('雷文') && RECRUIT_PL.雷文) {
-    templates.push(RECRUIT_PL.雷文);
+  const isMain = !CH.isSide && !CH.isSkirmish;
+  const mapAllyNames = new Set((CH.allies || []).map((a) => a.name));
+  const allyRfNames = new Set((CH.allyRf || []).flatMap((r) => (r[1] || []).map((a) => a.name)));
+
+  // Progressive Fire Emblem recruitment arc:
+  // - Main chapters: include units with joinCh < CHI (or joinCh === 0), plus any units already recruited EXCEPT ones arriving on-map as green allies or turn-reinforcements this chapter!
+  // - Side/Skirmish: include units joined up to PROG or side minJoinCh, plus recruited allies.
+  const effectiveIdx = isMain ? CHI : Math.max(ctxState.PROG, CH.minJoinCh || 4);
+  let templates = [];
+
+  if (CH.forcedParty && CH.forcedParty.length) {
+    for (const nm of CH.forcedParty) {
+      const tpl = PL.find((p) => p.name === nm) || RECRUIT_PL[nm];
+      if (tpl) templates.push(tpl);
+    }
+  } else {
+    templates = PL.filter((p) => {
+      if (mapAllyNames.has(p.name) || allyRfNames.has(p.name)) return false;
+      const jc = p.joinCh || 0;
+      if (isMain) {
+        if (jc === 0) return true;
+        return jc < CHI;
+      }
+      return jc <= effectiveIdx || (CAMP.recruited && CAMP.recruited.includes(p.name));
+    });
+
+    const wantRaven =
+      (CAMP.recruited && CAMP.recruited.includes('雷文')) ||
+      (CAMP.flags && CAMP.flags.recruitedRaven) ||
+      (CH.includeRecruits && CH.includeRecruits.includes('雷文'));
+    if (wantRaven && (!isMain || CHI >= 7) && RECRUIT_PL.雷文 && !mapAllyNames.has('雷文')) {
+      templates.push(RECRUIT_PL.雷文);
+    }
+    const wantZahad =
+      (CAMP.recruited && CAMP.recruited.includes('扎哈德')) ||
+      (CAMP.flags && CAMP.flags.recruitedZahad) ||
+      (CH.includeRecruits && CH.includeRecruits.includes('扎哈德'));
+    if (wantZahad && (!isMain || CHI >= 9) && RECRUIT_PL.扎哈德 && !mapAllyNames.has('扎哈德')) {
+      templates.push(RECRUIT_PL.扎哈德);
+    }
+  }
+
+  // Chapter 7 special branch: if player chose to confine Julian (`flags.trustedJulian === false`), Julian sits out Ch7!
+  if (CH.id === 'ch7' && CAMP.flags && CAMP.flags.trustedJulian === false) {
+    templates = templates.filter((p) => p.name !== '尤利安');
   }
 
   const activeTemplates = templates.filter(
@@ -358,12 +454,13 @@ export function buildRoster() {
 
   const P = activeTemplates.map((p, i) => {
     const o = JSON.parse(JSON.stringify(p));
-    const lvBoost = Math.max(0, (CH.plv || 0) - (p.name === '雷文' ? 2 : 0));
+    const lvBoost = Math.max(0, (CH.plv || 0) - Math.min(4, p.joinCh || 0));
     o.s = grow(o.s, o.gr, lvBoost);
     o.lv += lvBoost;
-    const c = (gParty[o.name] && (!party || !party[o.name] || gParty[o.name].lv >= party[o.name].lv))
-      ? gParty[o.name]
-      : party && party[o.name];
+    const c =
+      gParty[o.name] && (!party || !party[o.name] || gParty[o.name].lv >= party[o.name].lv)
+        ? gParty[o.name]
+        : party && party[o.name];
     if (c && (c.lv >= o.lv || c.prom)) {
       o.lv = Math.max(c.lv, o.lv);
       o.exp = c.exp || 0;
@@ -384,5 +481,10 @@ export function buildRoster() {
     return u;
   });
 
-  return [...P, ...CH.en.map(mkEnemy)];
+  // Green / neutral battlefield allies waiting to be recruited via Talk (e.g. Ch1 Leon, Ch2 Julian & Cecilia)
+  const A = (CH.allies || [])
+    .map((al) => mkAllyFromTemplate(al.name, al.x, al.y, al.lvBoost || 0, 'a'))
+    .filter(Boolean);
+
+  return [...P, ...A, ...CH.en.map(mkEnemy)];
 }

@@ -2096,8 +2096,8 @@ export async function tryUpgradeRigWithGlb(rig, u, parentGroup, opts = {}) {
   return true;
 }
 
-/* Paint crisp Fire Emblem: Three Houses curved glowing blue/red foot HP arc onto a ground ring texture */
-function paintFootHpArc(canvas, pct, isAlly, isBoss, isSelected) {
+/* Paint crisp Fire Emblem: Three Houses curved glowing blue/red/green foot HP arc onto a ground ring texture */
+function paintFootHpArc(canvas, pct, team, isBoss, isSelected) {
   const g = canvas.getContext('2d');
   const S = canvas.width;
   const cx = S * 0.5;
@@ -2119,11 +2119,13 @@ function paintFootHpArc(canvas, pct, isAlly, isBoss, isSelected) {
   g.lineWidth = 17;
   g.stroke();
 
-  // Outer glowing faction halo (sapphire blue for allies, crimson for enemies, gold accent for selected/boss)
+  // Outer glowing faction halo (sapphire blue for player, emerald for green ally, crimson for enemy)
   const fillEnd = a0 + span * Math.max(0.03, Math.min(1, pct));
-  const glowCol = isSelected ? '#ffe878' : isAlly ? '#48a4ff' : '#ff4642';
-  const mainCol = isAlly ? '#5ec2ff' : '#ff5850';
-  const coreCol = isAlly ? '#dff4ff' : '#ffd8d6';
+  const isAlly = team === 'p' || team === true;
+  const isGreen = team === 'a';
+  const glowCol = isSelected ? '#ffe878' : isGreen ? '#56e286' : isAlly ? '#48a4ff' : '#ff4642';
+  const mainCol = isGreen ? '#5ae88a' : isAlly ? '#5ec2ff' : '#ff5850';
+  const coreCol = isGreen ? '#dcffe8' : isAlly ? '#dff4ff' : '#ffd8d6';
 
   g.shadowColor = glowCol;
   g.shadowBlur = isSelected ? 18 : 13;
@@ -2167,12 +2169,65 @@ export class Character3DManager {
     const holder = new THREE.Group();
     const actorWrap = new THREE.Group();
     // Airy Fire Emblem: Three Houses tile-to-unit proportions (~65% of previous scale: shoulder ~40% of tile, height ~1.25x!)
-    const tileScale = u.boss ? 0.49 : 0.44;
+    const tileScale = u.isCrystal ? 0.62 : u.boss ? 0.49 : 0.44;
     actorWrap.scale.setScalar(tileScale);
     holder.add(actorWrap);
 
-    const rig = buildRealisticHumanoid3D(u);
-    actorWrap.add(rig.root);
+    let rig;
+    if (u.isCrystal) {
+      // Glowing floating Memory Crystal obelisk for Ch12 Eclipse Altar!
+      const root = new THREE.Group();
+      const crystalMat = new THREE.MeshStandardMaterial({
+        color: 0x7fd4ff,
+        emissive: 0x3894ff,
+        emissiveIntensity: 0.95,
+        roughness: 0.14,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.92,
+      });
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.46, 0), crystalMat);
+      core.scale.set(0.75, 1.95, 0.75);
+      core.position.y = 1.25;
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0xe6c878,
+        emissive: 0xc28a2e,
+        emissiveIntensity: 0.65,
+        roughness: 0.25,
+        metalness: 0.85,
+      });
+      const halo1 = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.035, 8, 32), ringMat);
+      halo1.position.y = 1.18;
+      halo1.rotation.x = Math.PI * 0.35;
+      const halo2 = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.028, 8, 28), ringMat);
+      halo2.position.y = 1.25;
+      halo2.rotation.y = Math.PI * 0.4;
+      const plinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.36, 0.48, 0.26, 8),
+        new THREE.MeshStandardMaterial({ color: 0x484256, roughness: 0.72, metalness: 0.2 })
+      );
+      plinth.position.y = 0.13;
+      root.add(plinth, core, halo1, halo2);
+      actorWrap.add(root);
+      rig = {
+        root,
+        isCrystalRig: true,
+        core,
+        halo1,
+        halo2,
+        outfitId: 'crystal',
+        weaponId: null,
+        upgradeLevel: 0,
+        setWeapon: () => {},
+        meshes: [
+          { mesh: core, origColor: crystalMat.color.clone(), origEmissive: crystalMat.emissive.clone(), origEmissiveIntensity: 0.95 },
+          { mesh: halo1, origColor: ringMat.color.clone(), origEmissive: ringMat.emissive.clone(), origEmissiveIntensity: 0.65 },
+        ],
+      };
+    } else {
+      rig = buildRealisticHumanoid3D(u);
+      actorWrap.add(rig.root);
+    }
 
     // Invisible raycast hitbox cylinder scaled to unit
     const hitGeo = new THREE.CylinderGeometry(0.32, 0.32, 1.05, 8);
@@ -2192,11 +2247,11 @@ export class Character3DManager {
     blob.position.y = 0.015;
     holder.add(blob);
 
-    // Fire Emblem: Three Houses curved glowing blue/red foot HP arc ring (radius ~0.35 tile -> ZERO overlap between adjacent tiles!)
+    // Fire Emblem: Three Houses curved glowing blue/red/green foot HP arc ring (radius ~0.35 tile -> ZERO overlap between adjacent tiles!)
     const arcCanvas = document.createElement('canvas');
     arcCanvas.width = 256;
     arcCanvas.height = 256;
-    paintFootHpArc(arcCanvas, u.hp / Math.max(1, u.mhp), u.team === 'p', !!u.boss, false);
+    paintFootHpArc(arcCanvas, u.hp / Math.max(1, u.mhp), u.team, !!u.boss, false);
     const arcTex = new THREE.CanvasTexture(arcCanvas);
     arcTex.colorSpace = THREE.SRGBColorSpace;
     const ring = new THREE.Mesh(
@@ -2254,9 +2309,11 @@ export class Character3DManager {
       animDur: 0,
     };
 
-    tryUpgradeRigWithGlb(rig, u, actorWrap, {
-      isCancelled: () => !this.entries.has(u.id),
-    });
+    if (!u.isCrystal) {
+      tryUpgradeRigWithGlb(rig, u, actorWrap, {
+        isCancelled: () => !this.entries.has(u.id),
+      });
+    }
 
     this.entries.set(u.id, entry);
     return entry;
@@ -2366,7 +2423,12 @@ export class Character3DManager {
       const grey = u.done && u.team === 'p' && S.phase === 'player';
       const alpha = u.fade ?? 1;
 
-      if (rig.mixer) {
+      if (rig.isCrystalRig) {
+        rig.core.position.y = 1.25 + Math.sin(t * 2.4 + u.x) * 0.12;
+        rig.core.rotation.y = t * 0.85;
+        rig.halo1.rotation.z = t * 1.1;
+        rig.halo2.rotation.x = t * 0.9;
+      } else if (rig.mixer) {
         rig.mixer.update(dt);
         if (rig.glbRoot) {
           rig.glbRoot.rotation.y = entry.facing;
@@ -2425,7 +2487,7 @@ export class Character3DManager {
         entry.lastHp = dispHp;
         entry.lastMaxHp = u.mhp;
         entry.lastSel = isSel;
-        paintFootHpArc(entry.arcCanvas, dispHp / Math.max(1, u.mhp), u.team === 'p', !!u.boss, isSel);
+        paintFootHpArc(entry.arcCanvas, dispHp / Math.max(1, u.mhp), u.team, !!u.boss, isSel);
         entry.arcTex.needsUpdate = true;
       }
       const pulseRing = 1 + (isSel ? 0.08 + Math.sin(t * 7) * 0.05 : 0);

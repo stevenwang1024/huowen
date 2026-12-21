@@ -33,6 +33,17 @@ export const WP = {
     tier: 3,
     legend: true,
   },
+  frostfang: {
+    n: '名刀·霜牙',
+    t: 'sword',
+    mt: 11,
+    hit: 92,
+    crit: 25,
+    r: [1, 1],
+    price: 540,
+    tier: 3,
+    legend: true,
+  },
   steel_sword: { n: '钢剑', t: 'sword', mt: 8, hit: 75, crit: 0, r: [1, 1], price: 220, tier: 2 },
   silver_sword: { n: '银剑', t: 'sword', mt: 11, hit: 80, crit: 5, r: [1, 1], price: 380, tier: 3 },
   iron_lance: { n: '铁枪', t: 'lance', mt: 6, hit: 85, crit: 0, r: [1, 1], price: 150, tier: 1 },
@@ -48,10 +59,24 @@ export const WP = {
   iron_bow: { n: '铁弓', t: 'bow', mt: 6, hit: 85, crit: 0, r: [2, 2], eff: ['fly'], price: 160, tier: 1 },
   hunter_bow: { n: '猎弓', t: 'bow', mt: 8, hit: 88, crit: 10, r: [2, 2], eff: ['fly'], price: 260, tier: 2 },
   silver_bow: { n: '银弓', t: 'bow', mt: 10, hit: 80, crit: 5, r: [2, 2], eff: ['fly'], price: 380, tier: 3 },
+  ballista: { n: '守城箭塔', t: 'bow', mt: 10, hit: 76, crit: 5, r: [2, 4], eff: ['fly'], price: 420, tier: 3 },
   fire: { n: '火焰', t: 'anima', mt: 5, hit: 90, crit: 0, r: [1, 2], mag: 1, price: 160, tier: 1 },
   thunder: { n: '雷霆', t: 'anima', mt: 7, hit: 80, crit: 5, r: [1, 2], mag: 1, price: 240, tier: 2 },
   arcane_staff: { n: '法杖', t: 'anima', mt: 8, hit: 88, crit: 8, r: [1, 2], mag: 1, price: 280, tier: 2 },
   elfire: { n: '烈焰', t: 'anima', mt: 9, hit: 85, crit: 5, r: [1, 2], mag: 1, price: 360, tier: 3 },
+  eclipse_tome: {
+    n: '蚀月残卷',
+    t: 'anima',
+    mt: 12,
+    hit: 90,
+    crit: 15,
+    r: [1, 2],
+    mag: 1,
+    price: 560,
+    tier: 3,
+    legend: true,
+  },
+  meteor: { n: '蚀焰陨星', t: 'anima', mt: 11, hit: 74, crit: 5, r: [2, 4], mag: 1, price: 480, tier: 3 },
   light: { n: '圣光', t: 'light', mt: 4, hit: 95, crit: 5, r: [1, 2], mag: 1, price: 170, tier: 1 },
   holy_staff: { n: '圣光杖', t: 'light', mt: 7, hit: 95, crit: 10, r: [1, 2], mag: 1, price: 290, tier: 2 },
   shine: { n: '初晓圣耀', t: 'light', mt: 8, hit: 90, crit: 10, r: [1, 2], mag: 1, price: 380, tier: 3 },
@@ -60,8 +85,8 @@ export const WP = {
 for (const k in WP) WP[k].id = k;
 
 export const EXTRA_W = {
-  加雷斯: [1, 'hammer'],
-  杜兰: [1, 'heavy_spear'],
+  加雷斯: [3, 'hammer'],
+  杜兰: [3, 'heavy_spear'],
 };
 
 export const PROMW = {
@@ -73,4 +98,5 @@ export const PROMW = {
   尤利安: 'elfire',
   塞西莉亚: 'shine',
   雷文: 'silver_sword',
+  扎哈德: 'silver_axe',
 };

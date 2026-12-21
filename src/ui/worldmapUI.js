@@ -1,8 +1,9 @@
 import { OUTFITS } from '../../data/constants.js';
 import { WP, WT } from '../../data/weapons.js';
+import { CHS } from '../../data/chapters.js';
 import { WORLD_NODES, SIDE_CHAPTERS, CARAVAN_STOCK, buildSkirmishChapter } from '../../data/worldmap.js';
 import { ctxState, esc } from '../engine/state.js';
-import { getCamp, saveCamp, getPartyAvgLevel, unlockSkin } from '../engine/camp.js';
+import { getCamp, saveCamp, getPartyAvgLevel, unlockSkin, getFlag } from '../engine/camp.js';
 import { WorldMap2D } from '../render3d/worldmap2d.js';
 import { sfx } from '../audio/sfx.js';
 import { MUS } from '../audio/bgm.js';
@@ -36,10 +37,19 @@ function getNodeState(node) {
   }
   if (node.type === 'side') {
     const cleared = (CAMP.clearedSide || []).includes(node.sideId);
+    const progOk = ctxState.PROG >= (node.unlockProg || 0);
+    const flagOk = !node.needFlag || getFlag(node.needFlag) || ctxState.PROG >= 8;
+    const unlocked = progOk && flagOk;
     return {
-      unlocked: true,
+      unlocked,
       cleared,
-      statusText: cleared ? '已通关（可重温）' : '可出征 · 专属秘宝',
+      statusText: cleared
+        ? '已通关（可重温）'
+        : unlocked
+          ? '可出征 · 专属秘宝'
+          : node.needFlag
+            ? '第 7 章信任尤利安解锁'
+            : `通关第 ${node.unlockProg} 章解锁`,
     };
   }
   if (node.type === 'skirmish') {
@@ -260,7 +270,7 @@ export function openWorldMap(focusNodeId = null) {
   const CAMP = getCamp();
   const targetId =
     focusNodeId ||
-    `node_ch${Math.min(ctxState.PROG, 4)}` ||
+    `node_ch${Math.min(ctxState.PROG, CHS.length - 1)}` ||
     CAMP.worldNode ||
     'node_ch0';
   const node = WORLD_NODES.find((n) => n.id === targetId) || WORLD_NODES[0];

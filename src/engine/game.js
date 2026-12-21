@@ -1,9 +1,9 @@
 import { TS, SK, SN, PROM_LV, GAME_TITLE, GAME_MODES } from '../../data/constants.js';
 import { WP, WC, PROMW } from '../../data/weapons.js';
-import { SKILLS } from '../../data/skills.js';
+import { SKILLS, BOSS_PASSIVES } from '../../data/skills.js';
 import { CHS } from '../../data/chapters.js';
 import { STORY } from '../../data/story.js';
-import { artOf, RECRUIT_PL } from '../../data/units.js';
+import { artOf, PL, RECRUIT_PL } from '../../data/units.js';
 import {
   ctxState,
   setChapter,
@@ -39,9 +39,13 @@ import {
   applyCamp,
   doPromote,
   mkEnemy,
+  mkAllyFromTemplate,
   markFallen,
   markRecruited,
   unlockSkin,
+  getFlag,
+  setFlag,
+  getFlags,
   cu,
   registerClearArt,
 } from './camp.js';
@@ -69,7 +73,7 @@ import {
   critCut,
 } from '../ui/hud.js';
 import { say } from '../ui/dialogue.js';
-import { story } from '../ui/vn.js';
+import { story, showEpilogueScroll } from '../ui/vn.js';
 import { openCamp } from '../ui/campUI.js';
 
 const $ = (id) => document.getElementById(id);
@@ -92,11 +96,16 @@ registerClearArt(clearArt);
 
 let curW_cached = null;
 
+let onEpilogueNav = { onWorldMap: null, onTitle: null };
+export function registerEpilogueNav(cbs) {
+  onEpilogueNav = { ...onEpilogueNav, ...cbs };
+}
+
 function won() {
   const S = ctxState.S;
   const CH = ctxState.CH;
   const w = CH.win;
-  const foes = alive().some((v) => v.team === 'e');
+  const foes = alive().some((v) => v.team === 'e' && !v.isCrystal);
   const pend = (CH.rf || []).some((r) => !S.rfDone[r[0]]);
   if (w.t === 'rout') return !foes && !pend;
   if (w.t === 'boss') return !alive().some((v) => v.team === 'e' && v.boss) || (!foes && !pend);
@@ -262,10 +271,12 @@ export async function walk(u, path) {
 
 function targetsFor(u, kind) {
   if (kind === 'atk') {
-    return alive().filter((e) => e.team !== u.team && atkW(u).some((w) => inR(w, md(u.x, u.y, e.x, e.y))));
+    const isHostile = (e) => (u.team === 'e' ? e.team === 'p' || e.team === 'a' : e.team === 'e');
+    return alive().filter((e) => isHostile(e) && atkW(u).some((w) => inR(w, md(u.x, u.y, e.x, e.y))));
   }
   if (kind === 'heal') {
-    return alive().filter((e) => e.team === u.team && e !== u && e.hp < e.mhp && md(u.x, u.y, e.x, e.y) === 1);
+    const isFriendly = (e) => (u.team === 'e' ? e.team === 'e' : e.team === 'p' || e.team === 'a');
+    return alive().filter((e) => isFriendly(e) && e !== u && e.hp < e.mhp && md(u.x, u.y, e.x, e.y) === 1);
   }
   return [];
 }
@@ -376,15 +387,17 @@ export async function openChest(u) {
 
 export async function talkUnit(u, item) {
   const S = ctxState.S;
+  const CH = ctxState.CH;
   S.mode = 'busy';
   clearSel();
   S.talkDone[item.idx] = 1;
   await say(item.tk.lines);
   S.mode = 'busy';
-  const t = item.target;
-  if (item.tk.recruit && t.team === 'e') {
+
+  const convertUnit = (t) => {
+    if (!t || t.team === 'p') return null;
     const shortName = t.name.split(' ').pop();
-    const tpl = RECRUIT_PL[shortName];
+    const tpl = RECRUIT_PL[shortName] || PL.find((p) => p.name === shortName);
     t.team = 'p';
     t.boss = 0;
     t.name = shortName;
@@ -399,14 +412,83 @@ export async function talkUnit(u, item) {
     applyCamp(t);
     clearArt(t);
     markRecruited(shortName);
-    sfx.lv();
     fx({ k: 'pillar', x: t.x * TS + 24, y: t.y * TS + 24, c: '130,200,255', life: 1.2 });
     if (ctxState.use3D && G3.ok) G3.combatCam.spawnPillar3D(t.x + 0.5, t.y + 0.5, 0x70b8ff, 1.2);
     floatText(t, '加入我军!', '#9fd0ff', 1);
-    log(`★ ${u.name} 说得了 ${shortName}，${shortName} 正式加入霜鸦骑团！`);
-    await wait(650);
+    return shortName;
+  };
+
+  if (item.tk.recruit) {
+    const targets = item.tk.recruitPair
+      ? item.tk.recruitPair
+          .map((nm) => alive().find((v) => v.name === nm || v.name.split(' ').pop() === nm))
+          .filter(Boolean)
+      : [item.target];
+    const joined = [];
+    for (const tgt of targets) {
+      const nm = convertUnit(tgt);
+      if (nm) joined.push(nm);
+    }
+    if (item.tk.recruitPair && CH.talks) {
+      CH.talks.forEach((other, idx) => {
+        if (item.tk.recruitPair.includes(other.target)) S.talkDone[idx] = 1;
+      });
+    }
+    if (item.tk.flag) setFlag(item.tk.flag, true);
+    if (joined.length) {
+      sfx.lv();
+      log(`★ ${u.name} 说得了 ${joined.join('、')}，正式加入霜鸦骑团！`);
+      await wait(650);
+    }
   }
   finish(u);
+}
+
+async function convoyEscape(e) {
+  const S = ctxState.S;
+  S.convoyEscaped = true;
+  setFlag('savedLina', false);
+  e.hp = 0;
+  sfx.no();
+  floatText(e, '囚车逃脱!', '#ff7850', 1);
+  log('⚠ 囚车押运队长冲出了断潮峡道东口！莉娜被押往了白曜王城……');
+  await say([
+    ['囚车押运队长', '哈哈，晚了一步！这批薪柴归白曜王城收下了！', 'normal'],
+    ['里昂', '莉娜！！可恶……再快一步就好了……', 'hurt'],
+  ]);
+  S.mode = 'busy';
+  if (won()) {
+    S.over = true;
+    await gameOver(true);
+  }
+}
+
+async function checkBossPhase2(u) {
+  const S = ctxState.S;
+  const CH = ctxState.CH;
+  if (!u || !u.phase2Ready || u.phase2Done || u.team !== 'e') return false;
+  if (u.hp > u.mhp * 0.5) return false;
+  u.phase2Done = true;
+  u.hp = Math.max(Math.round(u.mhp * 0.68), u.hp + 14);
+  if (!u.wps.includes('meteor')) u.wps.unshift('meteor');
+  if (!u.eq.includes('might')) u.eq.push('might');
+  if (!u.bossPassives.some((p) => p.id === 'eclipse_awake') && BOSS_PASSIVES.eclipse_awake) {
+    u.bossPassives.push({ id: 'eclipse_awake', ...BOSS_PASSIVES.eclipse_awake });
+  }
+  u.ai = 'charge';
+  MUS.play('boss');
+  flashScr('255,90,60', 0.72);
+  shake(12, 0.55);
+  sfx.crit();
+  fx({ k: 'pillar', x: u.x * TS + 24, y: u.y * TS + 24, c: '255,95,70', life: 1.4 });
+  if (ctxState.use3D && G3.ok) G3.combatCam.spawnPillar3D(u.x + 0.5, u.y + 0.5, 0xff5a3c, 1.35);
+  floatText(u, '第二阶段·蚀日觉醒!', '#ff9268', 1);
+  log('★ 伊索尔德触发第二阶段「蚀日觉醒」！古焰失控并解放「蚀焰陨星」！');
+  if (CH && CH.phase2Lines) {
+    await say(CH.phase2Lines);
+    S.mode = 'busy';
+  }
+  return true;
 }
 
 export async function pillageTile(e, x, y, ch) {
@@ -1090,8 +1172,8 @@ export async function fight(a, d, aw) {
   if (fa.x2) seq.push([a, d, fa]);
   else if (fd && fd.x2) seq.push([d, a, fd]);
 
-  // Use Independent Open 3D Duel Arena in 3D standard animation mode (zero map tree/bystander blocking!)
-  const useArena = ctxState.use3D && G3.ok && ctxState.AF >= 0.8;
+  // Use Independent Open 3D Duel Arena in 3D standard animation mode (skip for stationary Memory Crystals!)
+  const useArena = ctxState.use3D && G3.ok && ctxState.AF >= 0.8 && !a.isCrystal && !d.isCrystal;
   const arena = useArena ? getDuelArena3D() : null;
   const allyUnit = a.team === 'p' ? a : d;
   const enemyUnit = a.team === 'p' ? d : a;
@@ -1154,6 +1236,12 @@ export async function fight(a, d, aw) {
 
     const p = a.team === 'p' ? a : d;
     const e = a.team === 'p' ? d : a;
+    for (const u of [a, d]) {
+      if (u.phase2Ready && !u.phase2Done && u.hp <= u.mhp * 0.5) {
+        if (u.hp <= 0) u.hp = 1;
+        await checkBossPhase2(u);
+      }
+    }
     for (const u of [a, d]) if (u.hp <= 0) await die(u);
     if (S.over) return;
     if (p.hp > 0) {
@@ -1287,8 +1375,13 @@ export async function fight(a, d, aw) {
     log(`${a.name} → ${d.name}：${st.log.join('，')}`);
 
     // Outro settle (~360ms): keep banner visible during defeat fall/dissolve and final HP readout
+    for (const u of [a, d]) {
+      if (u.phase2Ready && !u.phase2Done && u.hp <= u.mhp * 0.5) {
+        if (u.hp <= 0) u.hp = 1;
+      }
+    }
     const defeated = [a, d].filter((u) => u.hp <= 0);
-    const hasDefeatDialogue = defeated.some((u) => u.team === 'p' || u.boss || u.lord);
+    const hasDefeatDialogue = defeated.some((u) => u.team === 'p' || u.boss || u.lord || u.isCrystal);
     if (defeated.length && !hasDefeatDialogue) {
       for (const u of defeated) await die(u);
       await sleep(350);
@@ -1300,6 +1393,11 @@ export async function fight(a, d, aw) {
       $('cb').style.display = 'none';
       delete a._dispHp;
       delete d._dispHp;
+      for (const u of [a, d]) {
+        if (u.phase2Ready && !u.phase2Done && u.hp <= u.mhp * 0.5) {
+          await checkBossPhase2(u);
+        }
+      }
       for (const u of defeated) await die(u);
     }
 
@@ -1345,6 +1443,12 @@ export async function fight(a, d, aw) {
 
   const p = a.team === 'p' ? a : d;
   const e = a.team === 'p' ? d : a;
+  for (const u of [a, d]) {
+    if (u.phase2Ready && !u.phase2Done && u.hp <= u.mhp * 0.5) {
+      if (u.hp <= 0) u.hp = 1;
+      await checkBossPhase2(u);
+    }
+  }
   for (const u of [a, d]) if (u.hp <= 0) await die(u);
   if (S.over) return;
   if (p.hp > 0) {
@@ -1403,6 +1507,34 @@ export async function die(u) {
     S.over = true;
     await gameOver(false);
     return;
+  }
+  if (u.isCrystal) {
+    S.crystalsBroken = (S.crystalsBroken || 0) + 1;
+    flashScr('170,225,255', 0.65);
+    shake(7, 0.35);
+    sfx.lv();
+    log(`★ 击碎「${u.name}」（${S.crystalsBroken} / 4）！伊索尔德的蚀魂结界进一步削弱！`);
+    const memLines = ctxState.CH && ctxState.CH.crystalMemories && ctxState.CH.crystalMemories[u.crystalIdx];
+    if (memLines) {
+      await say(memLines);
+      S.mode = 'busy';
+    }
+    if (S.crystalsBroken >= 4) {
+      setFlag('shatteredAllCrystals', true);
+      const boss = alive().find((v) => v.team === 'e' && v.boss);
+      if (boss && boss.bossPassives) {
+        boss.bossPassives = boss.bossPassives.filter((p) => p.id !== 'soul_ward');
+      }
+      log('✦ 全部 4 座记忆水晶已击碎！伊索尔德的「蚀魂结界」彻底崩解！');
+    }
+    syncHud();
+    return;
+  }
+  if (u.ai === 'escape' && !S.convoyEscaped) {
+    setFlag('savedLina', true);
+    sfx.lv();
+    floatText(u, '救出莉娜!', '#ffe488', 1);
+    log('★ 及时击破囚车押运队长，成功救出里昂的妹妹莉娜！（关键旗标已点亮）');
   }
   if (u.boss && u.team === 'e') {
     S.bossKilled = true;
@@ -1569,6 +1701,40 @@ async function reinforce(turn) {
   }
 }
 
+async function allyReinforce(turn) {
+  const S = ctxState.S;
+  const CH = ctxState.CH;
+  for (const r of CH.allyRf || []) {
+    if (r[0] !== turn || (S.allyRfDone && S.allyRfDone[turn])) continue;
+    if (!S.allyRfDone) S.allyRfDone = {};
+    S.allyRfDone[turn] = 1;
+    const spawned = [];
+    for (const sp of r[1] || []) {
+      if (S.units.some((v) => v.name === sp.name && v.hp > 0)) continue;
+      let sx = sp.x;
+      let sy = sp.y;
+      if (unitAt(sx, sy)) sx = Math.min(ctxState.COLS - 1, sx + 1);
+      const ally = mkAllyFromTemplate(sp.name, sx, sy, sp.lvBoost || 0, 'p');
+      if (ally) {
+        S.units.push(ally);
+        markRecruited(ally.name);
+        spawned.push(ally);
+        fx({ k: 'pillar', x: sx * TS + 24, y: sy * TS + 24, c: '130,200,255', life: 1.1 });
+        if (ctxState.use3D && G3.ok) G3.combatCam.spawnPillar3D(sx + 0.5, sy + 0.5, 0x70b8ff, 1.1);
+      }
+    }
+    if (spawned.length) {
+      if (ctxState.use3D) preloadUnitModels(spawned);
+      sfx.lv();
+      log(`★ 友军援兵抵达：${spawned.map((v) => v.name).join('、')} 加入霜鸦骑团！`);
+      if (r[2] && r[2].length) {
+        await say(r[2]);
+        S.mode = 'busy';
+      }
+    }
+  }
+}
+
 export async function endTurn() {
   const S = ctxState.S;
   const CH = ctxState.CH;
@@ -1581,11 +1747,13 @@ export async function endTurn() {
   await banner('敌 军 回 合', 'e');
   await turnHeal('e');
   for (const e of S.units.filter((u) => u.team === 'e')) {
-    await aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pillageTile, log });
+    await aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pillageTile, convoyEscape, log });
     if (S.over) return;
     await sleep(60);
   }
   await reinforce(S.turn + 1);
+  // Surviving green allies recover slightly each turn so they can hold until player talks to them
+  await turnHeal('a');
   S.turn++;
   S.phase = 'player';
   for (const u of S.units) u.done = false;
@@ -1598,6 +1766,7 @@ export async function endTurn() {
     return;
   }
   await banner(`我 军 回 合 · ${S.turn}`, 'p');
+  await allyReinforce(S.turn);
   await turnHeal('p');
   const lord = S.units.find((u) => u.lord);
   if (lord) S.cur = { x: lord.x, y: lord.y };
@@ -1614,10 +1783,15 @@ export async function gameOver(win) {
   $('cb').style.display = 'none';
   MUS.play(win ? 'win' : 'lose');
   if (win) {
+    // Auto-recruit any surviving green story allies (e.g., Leon in Ch1, Julian & Cecilia in Ch2)
+    for (const al of S.units.filter((v) => v.team === 'a' && v.hp > 0)) {
+      al.team = 'p';
+      markRecruited(al.name);
+    }
     await say(
       (CH.outro || []).filter((l) => {
         const u = S.units.find((v) => v.name === l[0]);
-        return u && u.hp > 0;
+        return !u || u.hp > 0;
       })
     );
     saveGlobalUnits(S.units);
@@ -1629,6 +1803,7 @@ export async function gameOver(win) {
       if (cr.ore) CAMP.ore = (CAMP.ore || 0) + cr.ore;
       if (cr.seals) CAMP.seals = (CAMP.seals || 0) + cr.seals;
       if (cr.skin) unlockSkin(cr.skin);
+      if (cr.flag) setFlag(cr.flag, true);
       if (cr.weapon && WP[cr.weapon]) {
         if (cr.weaponTo) {
           const rec = cu(cr.weaponTo);
@@ -1664,11 +1839,15 @@ export async function gameOver(win) {
   await banner(win ? '胜 利' : '败 北', win ? 'g' : 'e');
   if (win && STORY[CH.id] && STORY[CH.id].post) await story(STORY[CH.id].post);
   if (win) MUS.play('calm');
+  const last = !CH.isSide && !CH.isSkirmish && (CHI === CHS.length - 1 || CH.isFinale);
+  if (win && last) {
+    await showEpilogueScroll(onEpilogueNav);
+    return;
+  }
   $('eh').textContent = win ? '胜利' : '败北';
   const n = S.units.filter((u) => u.team === 'p' && u.hp > 0).length;
   const totP = S.units.filter((u) => u.team === 'p').length;
   const modeLabel = (GAME_MODES[ctxState.MODE] && GAME_MODES[ctxState.MODE].n) || '经典模式';
-  const last = !CH.isSide && !CH.isSkirmish && CHI === CHS.length - 1;
   $('ep').textContent = win
     ? `${CH.n}「${CH.t}」完成 · ${ctxState.DF.n} / ${modeLabel} · 用时 ${S.turn} 回合 · 存活 ${n} / ${totP} 名队员` +
       (last ? ' · 全部主线章节通关！' : '') +
@@ -1730,6 +1909,10 @@ export async function initChapter(i = ctxState.CHI) {
     vTalkDone: {},
     talkDone: {},
     activatedGroups: {},
+    allyRfDone: {},
+    crystalsBroken: 0,
+    convoyEscaped: false,
+    flags: getFlags(),
   };
   FX.length = 0;
   $('log').innerHTML = '';
@@ -1754,6 +1937,18 @@ async function startChapterFlow() {
   const CH = ctxState.CH;
   ctxState.S.mode = 'busy';
   await story(STORY[CH.id] && STORY[CH.id].pre);
+  // Sync Ch7 pre-battle choice: if player chose to keep Julian confined, remove him from Ch7 deployment!
+  if (CH.id === 'ch7' && ctxState.S) {
+    const trusted = getFlag('trustedJulian');
+    const hasJ = ctxState.S.units.some((u) => u.name === '尤利安' && u.team === 'p');
+    if (!trusted && hasJ) {
+      ctxState.S.units = ctxState.S.units.filter((u) => u.name !== '尤利安');
+    } else if (trusted && !hasJ) {
+      const sp = CH.ps[Math.min(CH.ps.length - 1, ctxState.S.units.filter((u) => u.team === 'p').length)];
+      const ju = mkAllyFromTemplate('尤利安', sp[0], sp[1], Math.max(0, (CH.plv || 7) - 2), 'p');
+      if (ju) ctxState.S.units.push(ju);
+    }
+  }
   MUS.play('prep');
   await banner(`${CH.n} · ${CH.t}`, 'g');
   if (ctxState.S_carry) log('队伍继承了上一章结束时的等级与能力');

@@ -22,6 +22,9 @@ export function snap() {
       vTalkDone: { ...(S.vTalkDone || {}) },
       talkDone: { ...(S.talkDone || {}) },
       activatedGroups: { ...(S.activatedGroups || {}) },
+      allyRfDone: { ...(S.allyRfDone || {}) },
+      crystalsBroken: S.crystalsBroken || 0,
+      convoyEscaped: !!S.convoyEscaped,
       gain: S.gain || 0,
     })
   );
@@ -52,6 +55,9 @@ export function rewind({ clearSel, clearSpriteCache, syncMapTiles, log, syncHud 
   S.vTalkDone = o.vTalkDone || {};
   S.talkDone = o.talkDone || {};
   S.activatedGroups = o.activatedGroups || {};
+  S.allyRfDone = o.allyRfDone || {};
+  S.crystalsBroken = o.crystalsBroken || 0;
+  S.convoyEscaped = !!o.convoyEscaped;
   S.gain = o.gain || 0;
   S.pulse--;
   clearSel();

@@ -59,6 +59,13 @@ export function objText() {
     }
     if (vLeft) extras.push(`<li><b>次要：</b>访问村庄（余 ${vLeft} 座，防范纵火）</li>`);
     if (cLeft) extras.push(`<li><b>宝箱：</b>未开启宝箱 ${cLeft} 只</li>`);
+    if (CH.convoyLimit && !S.convoyEscaped && aliveHasConvoy(S)) {
+      extras.push(`<li><b>限时：</b>第 ${CH.convoyLimit} 回合前击破押运队长救出莉娜</li>`);
+    }
+    if (CH.isFinale) {
+      const broken = S.crystalsBroken || 0;
+      extras.push(`<li><b>祭坛：</b>已击碎记忆水晶 ${broken} / 4 座（削弱蚀魂结界）</li>`);
+    }
     if (CH.talks && CH.talks.some((_, idx) => !(S.talkDone && S.talkDone[idx]))) {
       const tk = CH.talks.find((_, idx) => !(S.talkDone && S.talkDone[idx]));
       extras.push(`<li><b>说得：</b>${esc(tk.from.join('/'))} 可靠近说得「${esc(tk.target.split(' ').pop())}」</li>`);
@@ -69,6 +76,10 @@ export function objText() {
     (w.t === 'survive' && S ? `<li><b>剩余：</b>${Math.max(0, w.n - S.turn + 1)} 回合</li>` : '') +
     extras.join('')
   );
+}
+
+function aliveHasConvoy(S) {
+  return S.units.some((u) => u.hp > 0 && u.ai === 'escape');
 }
 
 export function syncHud() {

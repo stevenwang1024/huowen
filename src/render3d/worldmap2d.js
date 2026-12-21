@@ -110,10 +110,12 @@ export class WorldMap2D {
       const dy = by - ay;
       const cx = mx - dy * 0.1;
       const cy = my + dx * 0.1;
-      const isFuture = a.lockedExpansion || b.lockedExpansion;
+      const stA = this.getNodeState ? this.getNodeState(a) : { unlocked: true };
+      const stB = this.getNodeState ? this.getNodeState(b) : { unlocked: true };
+      const isLockedRoad = a.lockedExpansion || b.lockedExpansion || !stA.unlocked || !stB.unlocked;
       paths.push(
-        `<path class="wm2-road-glow ${isFuture ? 'locked' : ''}" d="M ${ax} ${ay} Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${bx} ${by}" />`,
-        `<path class="wm2-road-dash ${isFuture ? 'locked' : ''}" d="M ${ax} ${ay} Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${bx} ${by}" />`
+        `<path class="wm2-road-glow ${isLockedRoad ? 'locked' : ''}" d="M ${ax} ${ay} Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${bx} ${by}" />`,
+        `<path class="wm2-road-dash ${isLockedRoad ? 'locked' : ''}" d="M ${ax} ${ay} Q ${cx.toFixed(2)} ${cy.toFixed(2)} ${bx} ${by}" />`
       );
     }
     this.roadsSvg.innerHTML = paths.join('');
@@ -136,6 +138,7 @@ export class WorldMap2D {
   }
 
   refreshPins() {
+    this._renderRoads();
     this._renderPins();
   }
 

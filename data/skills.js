@@ -11,6 +11,8 @@ export const CLS = {
   wyvern: { n: '飞龙骑士', mt: 'fly' },
   armor: { n: '重甲骑士', mt: 'arm' },
   count: { n: '重甲将军', mt: 'arm' },
+  convoy: { n: '押运队长', mt: 'cav' },
+  crystal: { n: '记忆水晶', mt: 'arm' },
 };
 
 export const PCLS = {
@@ -36,6 +38,7 @@ export const PCLS = {
   bishop: { n: '主教', mt: 'inf', mods: { mag: 2, res: 2 }, d: '魔力、魔防提升' },
   valkyrie: { n: '战斗修女', mt: 'inf', mods: { str: 3, spd: 2, def: 1 }, add: ['iron_lance'], d: '可用枪近战' },
   merc: { n: '佣兵', mt: 'inf', d: '高技速均衡剑士' },
+  wyvern: { n: '飞龙骑士', mt: 'fly', d: '沙海空骑，高攻高防' },
 };
 
 for (const k in PCLS) {
@@ -65,6 +68,7 @@ Object.entries({
   bishop: '大主教',
   valkyrie: '女武神',
   merc: '勇者',
+  wyvern: '飞龙统帅',
 }).forEach(([k, v]) => {
   PCLS[k].pn = v;
 });
@@ -78,6 +82,7 @@ export const PROMB = {
   尤利安: { hp: 3, mag: 3, dex: 2, spd: 2, def: 1, res: 3 },
   塞西莉亚: { hp: 3, mag: 3, dex: 1, spd: 2, lck: 1, def: 1, res: 3 },
   雷文: { hp: 4, str: 2, dex: 3, spd: 3, lck: 1, def: 2, res: 1 },
+  扎哈德: { hp: 5, str: 3, dex: 2, spd: 2, def: 3, res: 1 },
 };
 
 export const COPT = {
@@ -89,6 +94,7 @@ export const COPT = {
   尤利安: ['mage', 'sage', 'spellblade'],
   塞西莉亚: ['priest', 'bishop', 'valkyrie'],
   雷文: ['merc', 'blade', 'warrior'],
+  扎哈德: ['wyvern', 'warrior', 'berserk'],
 };
 
 export const SKILLS = {
@@ -113,11 +119,13 @@ export const SIG = {
   尤利安: { n: '星陨爆炎', k: 'meteor', d: '陨石火球', need: 'anima' },
   塞西莉亚: { n: '初晓审判', k: 'judge', d: '多重光柱', need: 'light' },
   雷文: { n: '霜月孤斩', k: 'falcon', d: '极速三连斩' },
+  扎哈德: { n: '沙暴裂空', k: 'dive', d: '飞龙俯冲突袭' },
 };
 
 export const BOSS_PASSIVES = {
   armor_wall: { n: '重甲壁垒', d: '受到重甲特攻倍率由 3× 压低至 1.5×' },
   sky_shield: { n: '苍穹护盾', d: '免疫弓箭飞行特攻，受到物理伤害 -2' },
-  soul_ward: { n: '蚀魂结界', d: '受到魔法伤害减半，且免疫必杀攻击' },
+  soul_ward: { n: '蚀魂结界', d: '受到魔法伤害减半且免疫必杀（击碎记忆水晶可层层削弱）' },
   cold_edge: { n: '寒刃架势', d: '必杀 +15，回避 +10' },
+  eclipse_awake: { n: '蚀日觉醒', d: '第二阶段暴走：全属性解放，施放远程蚀焰陨星' },
 };

@@ -57,9 +57,21 @@ async function moveTowardTile(e, targetX, targetY, walk, showInfo) {
   return true;
 }
 
-export async function aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pillageTile, log }) {
+export async function aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pillageTile, convoyEscape, log }) {
   const S = ctxState.S;
-  if (e.hp <= 0 || S.over) return;
+  if (e.hp <= 0 || S.over || e.isCrystal) return;
+
+  // Ch3 Convoy Escape AI: moves east toward escape exit each turn!
+  if (e.ai === 'escape' && e.escortTarget) {
+    const gx = e.escortTarget.x;
+    const gy = e.escortTarget.y;
+    const moved = await moveTowardTile(e, gx, gy, walk, showInfo);
+    if (e.x >= gx - 1 || (ctxState.CH && ctxState.CH.convoyLimit && S.turn >= ctxState.CH.convoyLimit)) {
+      if (convoyEscape) await convoyEscape(e);
+      return;
+    }
+    if (moved) return;
+  }
 
   // Boss / Hold active charge turn trigger
   if (e.ai === 'hold' && e.chargeTurn && S.turn >= e.chargeTurn) {
@@ -175,7 +187,7 @@ export async function aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pil
   for (const k of tiles) {
     const tx = KX(k);
     const ty = KY(k);
-    for (const p of alive().filter((v) => v.team === 'p')) {
+    for (const p of alive().filter((v) => v.team === 'p' || v.team === 'a')) {
       const d = md(tx, ty, p.x, p.y);
       for (const w of atkW(e)) {
         if (!inR(w, d)) continue;
@@ -216,11 +228,11 @@ export async function aiAct(e, { showInfo, walk, fight, doHeal, useEnemyVul, pil
 
   if (e.ai !== 'charge') return;
 
-  // Advance toward nearest reachable player
+  // Advance toward nearest reachable player or green ally
   const F = reach(e, 999);
   let tk = null;
   let tc = 1e9;
-  for (const p of alive().filter((v) => v.team === 'p')) {
+  for (const p of alive().filter((v) => v.team === 'p' || v.team === 'a')) {
     for (const [dx, dy] of DIRS) {
       const k = K(p.x + dx, p.y + dy);
       if (inb(p.x + dx, p.y + dy) && F.dist.has(k) && F.dist.get(k) < tc) {

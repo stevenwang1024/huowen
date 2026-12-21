@@ -206,9 +206,14 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
 .pick.micro{display:inline-flex;gap:4px;margin:0;max-width:none}
 .pick.micro button{min-height:26px;padding:2px 11px;font:700 12px "Noto Serif SC",serif;background:rgba(255,246,220,.08);color:#e6d9ba;border:1px solid rgba(214,178,98,.38);border-radius:999px;box-shadow:none}
 .pick.micro button.sel{background:linear-gradient(180deg,#f5de9c,#c79538);color:#231404;border-color:#fff0be}
-.title-ch-pop{position:relative;display:none;max-width:min(760px,94vw);padding:8px 10px;background:rgba(14,18,30,.92);border:1.5px solid #d6b25e;border-radius:3px;box-shadow:0 12px 32px rgba(0,0,0,.75);backdrop-filter:blur(8px)}
+.title-ch-pop{position:relative;display:none;max-width:min(860px,95vw);max-height:54vh;overflow:auto;padding:10px 12px;background:rgba(14,18,30,.94);border:1.5px solid #d6b25e;border-radius:3px;box-shadow:0 12px 32px rgba(0,0,0,.78);backdrop-filter:blur(8px)}
 .title-ch-pop.open{display:block}
-.title-ch-pop .pick.ch{margin:0;max-width:none}
+.title-ch-pop .pick.ch{margin:0;max-width:none;display:block}
+.ch-jump-hd{font:700 12px "Noto Serif SC",serif;color:#f0cf7b;letter-spacing:.08em;margin-bottom:8px;text-align:center}
+.ch-jump-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:6px}
+.ch-jump-grid button{min-width:0;width:100%;padding:5px 7px;font-size:12.5px}
+.ch-jump-grid button.hl{border-color:#ffd86e;background:rgba(140,98,28,.34)}
+.ch-jump-grid button.side-jump{border-color:#68b8f0;background:rgba(24,62,102,.45);color:#dceeff}
 .title .ld{font:600 12px "Noto Serif SC",serif;color:#dccba4;margin:0;min-height:1.1em;text-shadow:0 1px 6px #000}
 .title .ld:empty{display:none}
 .cb .r{display:flex;gap:10px;align-items:center}.cb .r>div{flex:1}
@@ -311,9 +316,59 @@ canvas#map{display:block;width:100%;height:100%;object-fit:contain;cursor:pointe
   70%{transform:translate(calc(var(--vn-shake,8px)*0.5),calc(var(--vn-shake,8px)*-0.3))}
 }
 .vn .bg{position:absolute;inset:-2.5%;z-index:0;background:#0b0f16 center/cover no-repeat;transition:opacity .32s ease;animation:kb 44s ease-in-out infinite alternate;opacity:1;pointer-events:none}
-.vn-fx-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none}
-.vn .cg{position:absolute;inset:-2%;background:#000 center/cover no-repeat;opacity:0;pointer-events:none;transition:opacity .48s;z-index:2;animation:kb 28s ease-in-out infinite alternate}
+.vn-fx-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none}
+.vn .cg{position:absolute;inset:-2.5%;background:#000 center/cover no-repeat;opacity:0;pointer-events:none;transition:opacity .55s ease;z-index:1;animation:kbCg 26s ease-in-out infinite alternate;will-change:transform}
 .vn .cg.show{opacity:1}
+@keyframes kbCg{0%{transform:scale(1.0) translate(0,0)}100%{transform:scale(1.065) translate(-0.8%,-0.8%)}}
+/* Fullscreen Event CG Cinema Mode: hide character busts, layer particles over CG, sleek bottom cinema subtitle bar */
+.vn.cg-mode .vn-actors-2d{opacity:0;transition:opacity .35s ease}
+.vn.cg-mode .vn-fx-canvas{z-index:3}
+.vn.cg-mode .shade{background:linear-gradient(180deg,rgba(6,8,14,.28) 0%,transparent 18%,transparent 68%,rgba(6,8,14,.76) 100%)}
+.vn.cg-mode .vn-cinematic-dock{bottom:28px;width:min(960px,90vw)}
+.vn.cg-mode .box{min-height:84px;padding:18px 36px 16px 36px;background:linear-gradient(180deg,rgba(14,16,26,.82),rgba(10,12,20,.9));border:1.5px solid rgba(226,196,124,.75);color:#f8f0dc;box-shadow:0 12px 32px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,240,192,.22);backdrop-filter:blur(6px)}
+.vn.cg-mode .box::before{color:#e6c470}
+.vn.cg-mode .box::after{color:#f0cf7b}
+.vn.cg-mode .nm{background:linear-gradient(90deg,#1d2d52,#2e467c 50%,#1d2d52);border-color:#e8c876}
+
+/* Interactive Classical Parchment Choice Modal inside VN */
+.vn-choice-overlay{position:absolute;inset:0;z-index:9;display:none;place-items:center;background:rgba(8,10,18,.58);backdrop-filter:blur(4px);padding:20px;cursor:default}
+.vn-choice-overlay.show{display:grid}
+.vn-choice-card{width:min(640px,92vw);background:linear-gradient(180deg,#f7efdc,#e7d8b6);color:#2a2015;border:2px solid #b58f44;border-radius:3px;padding:24px 28px 26px;box-shadow:0 22px 60px rgba(0,0,0,.78),inset 0 0 0 2px #fbf5e6,inset 0 0 0 3px rgba(176,140,68,.55);text-align:center}
+.vn-choice-kicker{font:700 12px "Noto Serif SC",serif;color:#7a581c;letter-spacing:.32em;margin-bottom:6px}
+.vn-choice-title{margin:0;font:900 clamp(21px,2.8vw,27px) "Noto Serif SC",serif;color:#24180b;letter-spacing:.08em}
+.vn-choice-sub{margin:8px 0 18px;font:500 13.5px/1.55 "Noto Sans SC",sans-serif;color:#624f36}
+.vn-choice-opts{display:flex;flex-direction:column;gap:12px}
+.vn-choice-btn{width:100%;text-align:left;padding:14px 18px;min-height:0;border-radius:3px;background:linear-gradient(90deg,rgba(255,252,244,.9),rgba(244,234,210,.92));border:1.5px solid #a98642;color:#261a0c;box-shadow:0 4px 12px rgba(0,0,0,.12);transition:transform .15s ease,border-color .15s ease,background .15s ease}
+.vn-choice-btn:hover{transform:translateY(-2px);border-color:#264a8a;background:linear-gradient(90deg,#fffdf7,#edf3fc);box-shadow:0 8px 20px rgba(26,52,102,.22)}
+.vn-choice-btn b{display:flex;align-items:center;gap:8px;font:900 16.5px "Noto Serif SC",serif;color:#1d2f56;letter-spacing:.05em}
+.vn-choice-btn b::before{content:"◆";color:#c99634;font-size:13px}
+.vn-choice-btn small{display:block;margin-top:4px;padding-left:20px;font:500 12.5px/1.45 "Noto Sans SC",sans-serif;color:#5c4a32}
+
+/* Classical Parchment Epilogue Scroll (《残冬之剑 · 全员后日谈》) */
+.epilogue-overlay{position:fixed;inset:0;z-index:88;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(18,22,34,.92),rgba(7,9,15,.98));backdrop-filter:blur(8px);padding:20px}
+.epilogue-overlay.show{display:flex}
+.ep-scroll{width:min(1080px,95vw);max-height:90vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#f7efdd,#eadbc0 55%,#e1cfa8);color:#2a2015;border:2.5px solid #b58f44;border-radius:4px;box-shadow:0 28px 80px rgba(0,0,0,.85),inset 0 0 0 3px #fbf5e7,inset 0 0 0 4px rgba(176,140,68,.55);overflow:hidden}
+.ep-header{flex:none;padding:18px 26px 14px;text-align:center;background:linear-gradient(90deg,#1e2c4c,#2c406c 50%,#1e2c4c);border-bottom:2px solid #d9b562;color:#fff6de}
+.ep-header.tragic{background:linear-gradient(90deg,#2c1e2a,#462a3d 50%,#2c1e2a)}
+.ep-kicker{font:700 12px "Noto Serif SC",serif;color:#f2d482;letter-spacing:.38em}
+.ep-header h2{margin:4px 0 6px;font:900 clamp(24px,3.2vw,34px) "Noto Serif SC",serif;letter-spacing:.18em;color:#fff8e6;text-shadow:0 3px 12px rgba(0,0,0,.6)}
+.ep-flags{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ep-flag{font:700 11.5px "Noto Serif SC",serif;padding:2px 10px;border-radius:2px;background:rgba(255,244,210,.14);border:1px solid rgba(235,200,115,.55);color:#ffeab0}
+.ep-flag.miss{opacity:.52;background:rgba(0,0,0,.22);border-color:rgba(180,180,190,.3);color:#c2c8d2}
+.ep-grid{flex:1;overflow:auto;padding:18px 22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:14px}
+.ep-card{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;background:rgba(255,252,244,.76);border:1.5px solid #bfa060;border-radius:3px;box-shadow:0 4px 14px rgba(60,42,16,.1)}
+.ep-por{width:76px;height:76px;flex:none;border:2px solid #b58f44;background:#1a2234;overflow:hidden;border-radius:3px;box-shadow:0 4px 10px rgba(0,0,0,.28)}
+.ep-por img{width:100%;height:100%;object-fit:cover;object-position:50% 15%;display:block}
+.ep-body{flex:1}
+.ep-card-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px dotted #b49456;padding-bottom:4px;margin-bottom:6px}
+.ep-card-top b{font:900 16.5px "Noto Serif SC",serif;color:#22170a;letter-spacing:.06em}
+.ep-card-top span{font:700 11.5px "Noto Serif SC",serif;color:#1e4a8a;background:rgba(36,74,142,.1);border:1px solid rgba(36,74,142,.3);padding:1px 7px;border-radius:2px}
+.ep-card-top span.fallen{color:#8c2220;background:rgba(160,36,32,.1);border-color:rgba(160,36,32,.32)}
+.ep-body p{margin:0;font:500 13.5px/1.68 "Noto Serif SC","Noto Sans SC",serif;color:#3a2d1d}
+.ep-foot{flex:none;display:flex;justify-content:center;gap:12px;padding:12px 20px;background:rgba(40,30,18,.08);border-top:1.5px solid #bfa060}
+.ep-foot button{min-height:40px;padding:6px 24px;font:900 15px "Noto Serif SC",serif;letter-spacing:.1em;border-radius:2px}
+.ep-foot .ep-pri{background:linear-gradient(180deg,#25447d,#19305c);color:#fff6dc;border-color:#d8b45c}
+@media(max-width:600px){.ep-grid{grid-template-columns:1fr}}
 /* Classical ornate crimson-gold woven decorative edge trim bands (matching FE3H ref!) */
 .vn-trim{position:absolute;left:0;right:0;height:24px;z-index:5;pointer-events:none;background:repeating-linear-gradient(135deg,#662022 0 14px,#4a1518 14px 28px),linear-gradient(180deg,#52181c,#2d0d10)}
 .vn-trim.top{top:0;border-bottom:2.5px solid #d7be84;box-shadow:0 4px 14px rgba(0,0,0,.65)}

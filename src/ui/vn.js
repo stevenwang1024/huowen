@@ -1,5 +1,8 @@
 import { PN, NPC } from '../../data/units.js';
+import { buildEpilogueCards } from '../../data/story.js';
 import { ctxState, esc, sleep } from '../engine/state.js';
+import { getCamp, getFlags, setFlag, isTrueEndingMet } from '../engine/camp.js';
+import { getSupportRank } from '../engine/supports.js';
 import { BGDEF, MUS } from '../audio/bgm.js';
 import { sfx } from '../audio/sfx.js';
 import { resolveCutsceneBgKey } from '../render3d/cutscene3d.js';
@@ -33,7 +36,10 @@ const FX_KIND_BY_STAGE = {
 let vnRes = null;
 let vnSkip = false;
 let vnAuto = false;
+let vnChoiceOpen = false;
 let curStageKey = 'ford';
+let curFxOverride = null;
+let curCgKey = null;
 let slotState = {
   L: { who: '', expr: 'normal' },
   R: { who: '', expr: 'normal' },
@@ -83,7 +89,7 @@ function startVnFx() {
     const h = cv.height;
     ctx.clearRect(0, 0, w, h);
 
-    const kind = FX_KIND_BY_STAGE[curStageKey] || 'gold';
+    const kind = curFxOverride || FX_KIND_BY_STAGE[curStageKey] || 'gold';
     for (const p of fxParticles) {
       if (kind === 'snow') {
         p.y += p.vy * dt * 1.65;
@@ -129,8 +135,10 @@ function stopVnFx() {
 
 export function getCutsceneStage() {
   return {
-    mode: '2d_cinematic',
+    mode: curCgKey ? 'event_cg' : '2d_cinematic',
     stageKey: curStageKey,
+    cgKey: curCgKey,
+    choiceOpen: vnChoiceOpen,
     slots: { L: { ...slotState.L }, R: { ...slotState.R } },
   };
 }
@@ -140,10 +148,12 @@ export function isVnActive() {
 }
 
 export function vnAdvance() {
+  if (vnChoiceOpen) return;
   if (vnRes) vnRes();
 }
 
 export function vnSkipAll() {
+  if (vnChoiceOpen) return;
   vnSkip = true;
   if (vnRes) vnRes();
 }
@@ -268,31 +278,174 @@ function vnFlash(color = 'rgba(255,255,255,0.75)') {
   f.classList.add('go');
 }
 
-async function vnShowCg(cgKey) {
+async function vnShowCg(cgKey, fxKind = null) {
+  const v = $('vn');
   const cg = $('vnCg');
   if (!cg) return;
   if (!cgKey) {
+    curCgKey = null;
+    curFxOverride = null;
     cg.classList.remove('show');
-    await sleep(300);
+    if (v) v.classList.remove('cg-mode');
+    await sleep(320);
     return;
   }
-  const im = IMG['cg_' + cgKey] || IMG['bg_' + cgKey] || IMG[cgKey];
-  if (im) {
-    cg.style.backgroundImage = `url(${im.src})`;
-  } else {
-    cg.style.backgroundImage = `url(assets/img/cg_${cgKey}.webp)`;
-  }
+  curCgKey = cgKey;
+  curFxOverride = fxKind || (cgKey === 'cg_03' || cgKey === 'cg_05' ? 'snow' : cgKey === 'cg_01' || cgKey === 'cg_04' ? 'ember' : 'ash');
+  vnClear();
+  const url = cgKey.startsWith('cg_') ? `assets/img/cg/${cgKey}.webp` : `assets/img/cg/cg_${cgKey}.webp`;
+  await new Promise((resolve) => {
+    const pre = new Image();
+    pre.onload = resolve;
+    pre.onerror = resolve;
+    pre.src = url;
+  });
+  cg.style.backgroundImage = `url("${url}")`;
   cg.classList.add('show');
-  await sleep(400);
+  if (v) v.classList.add('cg-mode');
+  await sleep(420);
 }
 
-export async function story(lines) {
-  if (!lines || !lines.length) return;
+function vnShowChoice(choiceCfg) {
+  return new Promise((resolve) => {
+    const ov = $('vnChoice');
+    if (!ov || !choiceCfg || !choiceCfg.options || !choiceCfg.options.length) {
+      resolve(null);
+      return;
+    }
+    vnChoiceOpen = true;
+    vnRes = null;
+    ov.innerHTML = `<div class="vn-choice-card">
+      <div class="vn-choice-kicker">❖ 宿 命 抉 择 ❖</div>
+      <h3 class="vn-choice-title">${esc(choiceCfg.prompt || '请做出抉择')}</h3>
+      ${choiceCfg.sub ? `<p class="vn-choice-sub">${esc(choiceCfg.sub)}</p>` : ''}
+      <div class="vn-choice-opts">
+        ${choiceCfg.options
+          .map(
+            (opt, idx) => `<button type="button" class="vn-choice-btn" data-choice-idx="${idx}">
+              <b>${esc(opt.label)}</b>
+              ${opt.desc ? `<small>${esc(opt.desc)}</small>` : ''}
+            </button>`
+          )
+          .join('')}
+      </div>
+    </div>`;
+    ov.classList.add('show');
+    const onClick = (e) => {
+      e.stopPropagation();
+      const btn = e.target.closest('[data-choice-idx]');
+      if (!btn) return;
+      const opt = choiceCfg.options[+btn.dataset.choiceIdx];
+      ov.removeEventListener('click', onClick);
+      ov.classList.remove('show');
+      ov.innerHTML = '';
+      vnChoiceOpen = false;
+      sfx.ok();
+      if (opt) {
+        if (opt.flag) setFlag(opt.flag, opt.value !== undefined ? opt.value : true);
+        if (opt.flags && typeof opt.flags === 'object') {
+          for (const [fk, fv] of Object.entries(opt.flags)) setFlag(fk, fv);
+        }
+      }
+      resolve(opt || null);
+    };
+    ov.addEventListener('click', onClick);
+  });
+}
+
+export function showEpilogueScroll({ onWorldMap, onTitle } = {}) {
+  const ov = $('epilogueScroll');
+  if (!ov) return Promise.resolve();
+  const CAMP = getCamp();
+  const flags = getFlags();
+  const isTrue = isTrueEndingMet();
+  const cards = buildEpilogueCards({
+    isTrueEnding: isTrue,
+    flags,
+    fallen: CAMP.fallen || [],
+    recruited: CAMP.recruited || [],
+    getSupportRank,
+  });
+
+  const flagBadges = [
+    ['savedLina', '救出莉娜'],
+    ['recruitedRaven', '说得寒刃雷文'],
+    ['trustedJulian', '信任尤利安'],
+    ['recruitedZahad', '招降沙海扎哈德'],
+    ['gotWintersongBell', '寻获冬歌银铃'],
+    ['shatteredAllCrystals', '碎全 4 座记忆水晶'],
+  ];
+
+  ov.innerHTML = `<div class="ep-scroll">
+    <div class="ep-header ${isTrue ? 'true' : 'tragic'}">
+      <div class="ep-kicker">VALDERAN CHRONICLES · EPILOGUE</div>
+      <h2>《残冬之剑》全员后日谈 · ${isTrue ? '真结局《破晓无烬》' : '宿命结局《霜鸦独行》'}</h2>
+      <div class="ep-flags">
+        ${flagBadges
+          .map(([k, lbl]) => `<span class="ep-flag ${flags[k] ? '' : 'miss'}">${flags[k] ? '✦' : '◇'} ${esc(lbl)}</span>`)
+          .join('')}
+      </div>
+    </div>
+    <div class="ep-grid">
+      ${cards
+        .map(
+          (c) => `<article class="ep-card">
+            <div class="ep-por"><img src="assets/img/portraits/${esc(c.unitId)}_${c.fate.includes('阵亡') || c.fate.includes('献祭') ? 'sad' : 'happy'}.webp" alt="${esc(c.name)}" /></div>
+            <div class="ep-body">
+              <div class="ep-card-top">
+                <b>${esc(c.title)}</b>
+                <span class="${c.fate.includes('阵亡') || c.fate.includes('献祭') ? 'fallen' : ''}">${esc(c.fate)}</span>
+              </div>
+              <p>${esc(c.text)}</p>
+            </div>
+          </article>`
+        )
+        .join('')}
+    </div>
+    <div class="ep-foot">
+      <button type="button" class="ep-pri" id="epBtnWorld">前往瓦尔德兰大地图 ▶</button>
+      <button type="button" id="epBtnTitle">返回标题画卷</button>
+    </div>
+  </div>`;
+
+  ov.classList.add('show');
+  return new Promise((resolve) => {
+    const close = (cb) => {
+      ov.classList.remove('show');
+      sfx.ok();
+      resolve();
+      if (cb) cb();
+    };
+    const bw = $('epBtnWorld');
+    const bt = $('epBtnTitle');
+    if (bw) bw.onclick = () => close(onWorldMap);
+    if (bt) bt.onclick = () => close(onTitle);
+  });
+}
+
+export async function story(linesOrFn) {
+  let rawLines = linesOrFn;
+  if (typeof linesOrFn === 'function') {
+    const CAMP = getCamp();
+    rawLines = linesOrFn({
+      flags: getFlags(),
+      camp: CAMP,
+      recruited: CAMP.recruited || [],
+      getSupportRank,
+      isTrueEnding: isTrueEndingMet(),
+    });
+  }
+  if (!rawLines || !rawLines.length) return;
+  const lines = [...rawLines];
   await preloadChapterExpressions(lines);
 
   const v = $('vn');
   ctxState.vnOn = true;
   vnSkip = false;
+  vnChoiceOpen = false;
+  curCgKey = null;
+  curFxOverride = null;
+  v.classList.remove('cg-mode');
   v.style.display = 'block';
   v.style.opacity = 0;
   void v.offsetWidth;
@@ -309,8 +462,25 @@ export async function story(lines) {
 
   let prev = null;
   for (let idx = 0; idx < lines.length; idx++) {
-    if (vnSkip) break;
     const ln = lines[idx];
+    // Never silently skip past an upcoming interactive choice block — fast-forward straight to it!
+    if (vnSkip) {
+      if (!Array.isArray(ln) && ln.choice) {
+        vnSkip = false;
+      } else if (lines.slice(idx + 1).some((x) => !Array.isArray(x) && x.choice)) {
+        // Apply scene background/bgm while fast-forwarding to the interactive choice
+        if (!Array.isArray(ln) && ln.bg) {
+          curStageKey = resolveCutsceneBgKey(ln.bg);
+          if ($('vnBg')) {
+            $('vnBg').style.backgroundImage = `url("assets/img/cutscene/bg_${curStageKey}.webp")`;
+            $('vnBg').style.opacity = 1;
+          }
+        }
+        continue;
+      } else {
+        break;
+      }
+    }
 
     if (!Array.isArray(ln)) {
       if (ln.bgm) {
@@ -321,7 +491,10 @@ export async function story(lines) {
         const nx = lines[idx + 1];
         if (!(nx && !Array.isArray(nx) && nx.bgm)) MUS.play(BGDEF[ln.bg]);
         vnClear();
+        curCgKey = null;
+        curFxOverride = null;
         if (cg) cg.classList.remove('show');
+        v.classList.remove('cg-mode');
         prev = null;
         await vnBg(ln.bg);
         continue;
@@ -339,7 +512,16 @@ export async function story(lines) {
         continue;
       }
       if (ln.cg !== undefined) {
-        await vnShowCg(ln.cg);
+        await vnShowCg(ln.cg, ln.fx || null);
+        continue;
+      }
+      if (ln.choice) {
+        vnSkip = false;
+        const chosen = await vnShowChoice(ln.choice);
+        if (chosen && chosen.branch && chosen.branch.length) {
+          await preloadChapterExpressions(chosen.branch);
+          lines.splice(idx + 1, 0, ...chosen.branch);
+        }
         continue;
       }
       continue;
@@ -350,15 +532,15 @@ export async function story(lines) {
     const rawExpr = ln[2] || 'normal';
     const expr = VALID_EXPRS.includes(rawExpr) ? rawExpr : 'normal';
 
-    if (who) {
+    if (who && !curCgKey) {
       await preloadExpressionPortrait(who, expr);
     }
 
-    const src = who && vnSrc(who, expr);
+    const src = who && !curCgKey && vnSrc(who, expr);
     const box = $('vnBox');
     box.style.opacity = 1;
 
-    if (who) {
+    if (who && !curCgKey) {
       const slot =
         slotState.L.who === who
           ? 'L'
@@ -391,7 +573,7 @@ export async function story(lines) {
         surprised: '惊',
         hurt: '痛',
       };
-      badge.textContent = who && exprLabels[expr] ? exprLabels[expr] : '';
+      badge.textContent = who && !curCgKey && exprLabels[expr] ? exprLabels[expr] : '';
       badge.dataset.expr = expr;
     }
 
@@ -430,6 +612,9 @@ export async function story(lines) {
   v.style.opacity = 0;
   await sleep(360);
   stopVnFx();
+  curCgKey = null;
+  curFxOverride = null;
+  v.classList.remove('cg-mode');
   v.style.display = 'none';
   ctxState.vnOn = false;
   vnRes = null;
@@ -437,7 +622,7 @@ export async function story(lines) {
 
 export function bindVnControls() {
   $('vn').addEventListener('click', (e) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button') || e.target.closest('.vn-choice-overlay')) return;
     vnAdvance();
   });
   $('vnSkip').onclick = () => vnSkipAll();
