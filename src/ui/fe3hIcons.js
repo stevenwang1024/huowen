@@ -150,6 +150,14 @@ export function getUnitCrestInfo(unitName) {
       title: '游历断剑佣兵',
       svg: `<svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="17" stroke="#6f5838" stroke-width="1.4"/><path d="M24 9C16 10 11 16 12 24C14 30 22 32 28 28C21 29 17 24 17 18C17 14 20 11 24 9Z" stroke="#574124" stroke-width="1.5" fill="rgba(168,134,72,0.18)"/></svg>`,
     },
+    扎哈德: {
+      name: '烬沙飞龙纹',
+      gender: '男',
+      age: '28 岁',
+      height: '184 cm',
+      title: '沙海飞龙统领',
+      svg: `<svg viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="17" stroke="#6f5838" stroke-width="1.4"/><path d="M7 22C11 12 17 10 20 17C23 10 29 12 33 22L25 24L20 32L15 24Z" stroke="#574124" stroke-width="1.5" fill="rgba(168,134,72,0.2)"/><path d="M20 8L23 15L20 20L17 15Z" fill="#6f5328"/></svg>`,
+    },
   };
   return (
     map[unitName] || {
@@ -348,6 +356,9 @@ export function renderClassEmblemSvg(clsKey, tier = 'mid') {
       <path d="M13 36L35 12" stroke="#241a14" stroke-width="1.1"/>
       <path d="M15 26L22 33" stroke="${palette.accent}" stroke-width="2.8" stroke-linecap="round"/>
       <path d="M10 14H24L20 22H12Z" fill="${palette.cloak}" stroke="#241a14" stroke-width="1.3"/>`,
+    wyvern: `<path d="M5 24C10 12 18 10 24 18C30 10 38 12 43 24L32 26L24 38L16 26Z" fill="${palette.cloak}" stroke="#241a14" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M12 22L20 16L24 24L28 16L36 22" stroke="${palette.accent}" stroke-width="1.8" fill="none"/>
+      <path d="M14 35L34 11" stroke="${palette.armor}" stroke-width="2.6" stroke-linecap="round"/>`,
   };
 
   return `<svg class="fe-cls-emblem" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">

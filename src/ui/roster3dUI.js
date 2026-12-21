@@ -1081,7 +1081,7 @@ function renderSkillsPage(u, us, c, CAMP, eqW) {
   const clsSkKey = PCLS[u.cls] && PCLS[u.cls].sk;
   const clsInnateLabel = clsSkKey && SKILLS[clsSkKey]
     ? { key: clsSkKey, name: SKILLS[clsSkKey].n, desc: SKILLS[clsSkKey].d }
-    : u.cls === 'peg' || u.cls === 'falcon' || u.cls === 'pegsis'
+    : u.cls === 'peg' || u.cls === 'falcon' || u.cls === 'pegsis' || u.cls === 'wyvern'
       ? { key: 'class_innate', name: '苍穹飞行', desc: '无视地形阻碍' }
       : u.cls === 'cav' || u.cls === 'paladin' || u.cls === 'horsearch'
         ? { key: 'class_innate', name: '骑士机动', desc: '高移动平原突进' }
@@ -1273,11 +1273,6 @@ function renderWeaponsPage(u, us, CAMP, eqId, eqW, eqUp, outfitObj) {
       </div>
 
       <div class="fe-3d-center">
-        <div class="fe-cam-pills">
-          <button data-r3-cam="full">全身仪仗</button>
-          <button data-r3-cam="half">半身近景</button>
-          <button data-r3-cam="face">面容特写</button>
-        </div>
         <div class="fe-3d-plate">✦ ${esc(outfitObj.n)} · 射程 ${eqW.r[0]}–${eqW.r[1]} · 命中 ${eqW.hit || 100}</div>
       </div>
 
@@ -1332,11 +1327,6 @@ function renderOutfitsPage(u, us, outfitId, outfitObj, eqW) {
       </div>
 
       <div class="fe-3d-center">
-        <div class="fe-cam-pills">
-          <button data-r3-cam="full">全身仪仗</button>
-          <button data-r3-cam="half">半身近景</button>
-          <button data-r3-cam="face">面容特写</button>
-        </div>
         <div class="fe-3d-plate">✦ ${esc(u.name)} · ${esc(outfitObj.n)}（左键 360° 自由旋转 · 滚轮缩放）</div>
       </div>
 
