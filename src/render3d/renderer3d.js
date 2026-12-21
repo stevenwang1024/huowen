@@ -654,6 +654,15 @@ export function resetCamera3D() {
   G3.camTargetT.copy(getDefaultCameraTarget());
 }
 
+export function focusCameraOn3D(wx, wz) {
+  if (!G3.ok) return false;
+  const dist = Math.hypot(G3.camTargetT.x - wx, G3.camTargetT.z - wz);
+  if (dist < 3.6) return false;
+  const b = getPanBounds();
+  G3.camTargetT.set(clamp(wx, b.minX, b.maxX), 0, clamp(wz, b.minZ, b.maxZ));
+  return true;
+}
+
 export function setCameraKey(key, pressed) {
   if (!G3.ok || !G3.keysHeld) return;
   if (pressed) G3.keysHeld.add(key);

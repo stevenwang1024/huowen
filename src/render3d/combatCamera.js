@@ -86,6 +86,45 @@ export class CombatCamera3D {
     this.active = false;
   }
 
+  /* Subtle warm footstep dust puff kicked up along tactical march paths */
+  spawnFootstepDust3D(wx, wz) {
+    const wy = Math.max(0, H(wx, wz)) + 0.04;
+    const grp = new THREE.Group();
+    grp.position.set(wx, wy, wz);
+    const puffs = [];
+    const geo = new THREE.IcosahedronGeometry(0.055, 0);
+    for (let i = 0; i < 4; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 ? 0xe5dac2 : 0xcabca0,
+        transparent: true,
+        opacity: 0.56,
+        depthWrite: false,
+      });
+      const m = new THREE.Mesh(geo, mat);
+      const a = (i / 4) * Math.PI * 2 + Math.random() * 0.8;
+      const spd = 0.25 + Math.random() * 0.35;
+      m.position.set(Math.cos(a) * 0.08, 0.02, Math.sin(a) * 0.08);
+      grp.add(m);
+      puffs.push({ mesh: m, mat, vx: Math.cos(a) * spd, vy: 0.35 + Math.random() * 0.25, vz: Math.sin(a) * spd });
+    }
+    this.scene.add(grp);
+    this.vfx.push({
+      mesh: grp,
+      t: 0,
+      life: 0.34,
+      update: (dt, k) => {
+        for (const p of puffs) {
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.vy *= 0.92;
+          p.mesh.scale.setScalar(0.8 + k * 1.45);
+          p.mat.opacity = 0.56 * (1 - k * k);
+        }
+      },
+    });
+  }
+
   /* Signature Fire Emblem 3D Blazing Crescent Sword Slash Ribbon Trail (pure white core + luminous cyan/gold outer aura!) */
   spawnSlash3D(tx, tz, colorHex = 0x9edcff, scale = 1.0, yawAngle = null) {
     const ty = Math.max(0, H(tx, tz)) + 0.68;

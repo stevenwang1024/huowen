@@ -52,7 +52,7 @@ import { beep, sfx } from '../audio/sfx.js';
 import { MUS } from '../audio/bgm.js';
 import { FX, fx, burst, motes, shake, flashScr } from '../render3d/fx2d.js';
 import { paintTerrain2D } from '../render3d/renderer2d.js';
-import { G3, reset3D, init3D } from '../render3d/renderer3d.js';
+import { G3, reset3D, init3D, focusCameraOn3D } from '../render3d/renderer3d.js';
 import { getDuelArena3D } from '../render3d/duelArena3d.js';
 import { preloadUnitModels } from '../render3d/character3d.js';
 import { IMG, sprite, portrait, clearArt, clearAllArtCache, scache } from '../ui/assets.js';
@@ -64,6 +64,7 @@ import {
   banner,
   tilePos,
   cbSet,
+  cbUpdateHp,
   showForecastUI,
   critCut,
 } from '../ui/hud.js';
@@ -72,6 +73,20 @@ import { story } from '../ui/vn.js';
 import { openCamp } from '../ui/campUI.js';
 
 const $ = (id) => document.getElementById(id);
+
+/* Real-time tween unaffected by ctxState.AF (used for calibrated Fast-Mode 3-beat timing) */
+function tweenReal(ms, f) {
+  return new Promise((r) => {
+    const t0 = performance.now();
+    const step = () => {
+      const k = ms <= 0 ? 1 : Math.min(1, (performance.now() - t0) / ms);
+      f(k);
+      if (k < 1) requestAnimationFrame(step);
+      else r();
+    };
+    step();
+  });
+}
 
 registerClearArt(clearArt);
 
@@ -184,22 +199,60 @@ export function inspect(u) {
 
 export async function walk(u, path) {
   if (path.length < 2) return;
-  for (let i = 1; i < path.length; i++) {
-    const a = path[i - 1];
-    const b = path[i];
-    const t0 = performance.now();
-    await new Promise((res) => {
-      const st = () => {
-        const k = Math.min(1, (performance.now() - t0) / (85 * ctxState.AF));
-        u.rx = a.x + (b.x - a.x) * k;
-        u.ry = a.y + (b.y - a.y) * k;
-        u.hop = Math.sin(k * Math.PI) * 3.5;
-        k < 1 ? requestAnimationFrame(st) : res();
-      };
-      st();
-    });
-    if (i % 2) beep(300, 0.03, 'triangle', 0.025);
+  const steps = path.length - 1;
+  const is3D = !!(ctxState.use3D && G3.ok);
+
+  // During enemy turn, smoothly glide camera onto distant moving units before they march
+  if (is3D && u.team === 'e') {
+    if (focusCameraOn3D(path[0].x + 0.5, path[0].y + 0.5)) {
+      await sleep(190);
+    }
   }
+
+  // Weighty Fire Emblem marching pace: ~200ms per tile (5 tiles ≈ 1.0s) with gentle ease-in & braking
+  const totalMs = steps * 200;
+  const t0 = performance.now();
+  let lastStep = -1;
+  let midFocused = false;
+
+  await new Promise((res) => {
+    const tick = () => {
+      const k = Math.min(1, (performance.now() - t0) / totalMs);
+      // Gentle ease-in startup, steady run cruise, smooth braking deceleration
+      const smooth = k * k * (3 - 2 * k);
+      const eased = 0.68 * k + 0.32 * smooth;
+      const prog = eased * steps;
+      const seg = Math.min(steps - 1, Math.floor(prog));
+      const segK = prog - seg;
+      const a = path[seg];
+      const b = path[seg + 1];
+
+      u.rx = a.x + (b.x - a.x) * segK;
+      u.ry = a.y + (b.y - a.y) * segK;
+      // Keep 3D stride grounded on RunFast Mo-Cap while retaining crisp 2D hop fallback
+      u.hop = is3D ? Math.sin(segK * Math.PI) * 1.2 : Math.sin(segK * Math.PI) * 3.5;
+
+      // Rhythmic footstep dust particles & crisp alternating step audio
+      const stepIdx = Math.floor(prog / 0.62);
+      if (stepIdx > lastStep && prog > 0.08 && prog < steps - 0.05) {
+        lastStep = stepIdx;
+        if (is3D && G3.combatCam && G3.combatCam.spawnFootstepDust3D) {
+          G3.combatCam.spawnFootstepDust3D(u.rx + 0.5, u.ry + 0.5);
+        }
+        beep(stepIdx % 2 ? 255 : 305, 0.028, 'triangle', 0.024);
+      }
+
+      if (!midFocused && is3D && u.team === 'e' && steps >= 4 && k >= 0.45) {
+        midFocused = true;
+        focusCameraOn3D(path.at(-1).x + 0.5, path.at(-1).y + 0.5);
+      }
+
+      if (k < 1) requestAnimationFrame(tick);
+      else res();
+    };
+    tick();
+  });
+
   u.x = path.at(-1).x;
   u.y = path.at(-1).y;
   delete u.rx;
@@ -1117,15 +1170,22 @@ export async function fight(a, d, aw) {
     return;
   }
 
-  // === FAST MODE (On-Map Instant VFX & HP Drop — ZERO scene switch, ~0.6s snappy resolution!) ===
+  // === FAST MODE (Readable 3-Beat On-Map Fire Emblem Combat — ZERO scene switch!) ===
   const isFast3D = ctxState.use3D && G3.ok && ctxState.AF < 0.8;
   if (isFast3D) {
     if ($('info')) $('info').classList.remove('show');
+    a._dispHp = a.hp;
+    d._dispHp = d.hp;
     G3.chars.faceUnitToward(a.id, d.x + 0.5, d.y + 0.5);
     G3.chars.faceUnitToward(d.id, a.x + 0.5, a.y + 0.5);
+    focusCameraOn3D((a.x + d.x) * 0.5 + 0.5, (a.y + d.y) * 0.5 + 0.5);
     cbSet(a, d, fa, fd);
+    // Intro prep (~180ms): units turn to face each other and combat banner settles in
+    await sleep(180);
+
     const st = { hits: {}, log: [] };
-    for (const [x, y, f] of seq) {
+    for (let si = 0; si < seq.length; si++) {
+      const [x, y, f] = seq[si];
       if (x.hp <= 0 || y.hp <= 0) break;
       const w = f.w;
       const hexCol = x.prom ? 0xffe696 : W_HEX[w.t] || 0xffffff;
@@ -1141,57 +1201,111 @@ export async function fight(a, d, aw) {
       const magic = !!w.mag;
       const ranged = !magic && (md(x.x, x.y, y.x, y.y) > 1 || w.t === 'bow');
 
-      G3.chars.playAnim(x.id, magic ? 'cast' : cr || sig ? 'attack_crit' : 'attack', 0.42);
+      G3.chars.faceUnitToward(x.id, y.x + 0.5, y.y + 0.5);
+      G3.chars.faceUnitToward(y.id, x.x + 0.5, x.y + 0.5);
+
+      // Beat 1: Wind-up & forward lunge / projectile / spell (~240ms)
+      G3.chars.playAnim(x.id, magic ? 'cast' : cr || sig ? 'attack_crit' : 'attack', 0.68);
       if (!magic && !ranged) {
-        await tween(120, (k) => {
-          const e = Math.sin(k * Math.PI);
-          x.ox = ux * 16 * e;
-          x.oy = uy * 16 * e;
+        await tweenReal(240, (k) => {
+          const e = 1 - Math.pow(1 - k, 2.2);
+          x.ox = ux * 22 * e;
+          x.oy = uy * 22 * e;
         });
-        x.ox = x.oy = 0;
-        G3.combatCam.spawnSlash3D(y.x + 0.5, y.y + 0.5, hexCol, cr ? 1.5 : 1.15, Math.atan2(uy, ux));
+        if (w.t === 'lance') {
+          G3.combatCam.spawnLanceSpiral3D(x.x + 0.5, x.y + 0.5, y.x + 0.5, y.y + 0.5, hexCol);
+        } else {
+          G3.combatCam.spawnSlash3D(y.x + 0.5, y.y + 0.5, hexCol, cr ? 1.55 : 1.22, Math.atan2(uy, ux));
+        }
       } else if (magic) {
-        G3.combatCam.spawnPillar3D(y.x + 0.5, y.y + 0.5, hexCol, 0.45);
-        await sleep(110);
+        await sleep(75);
+        G3.combatCam.spawnPillar3D(y.x + 0.5, y.y + 0.5, hexCol, 0.56);
+        await sleep(165);
       } else {
-        G3.combatCam.spawnProjectile3D(x.x + 0.5, x.y + 0.5, y.x + 0.5, y.y + 0.5, w.t === 'bow' ? 'arrow' : 'spin', 0.16);
-        await sleep(150);
+        await sleep(60);
+        G3.combatCam.spawnProjectile3D(x.x + 0.5, x.y + 0.5, y.x + 0.5, y.y + 0.5, w.t === 'bow' ? 'arrow' : 'spin', 0.18);
+        await sleep(180);
       }
 
+      // Beat 2: Impact 90ms Hit-Stop + readable damage numeral + 320ms smooth HP bar & foot-ring drain (~420ms)
       if (!hit) {
         sfx.miss();
-        G3.chars.playAnim(y.id, 'dodge', 0.28);
+        G3.chars.playAnim(y.id, 'dodge', 0.42);
         floatText(y, 'MISS', '#e6f0ff', 1);
         st.log.push(`${x.name.split(' ').pop()} 未命中`);
+        await sleep(420);
       } else {
+        const yHpBefore = y.hp;
+        const xHpBefore = x.hp;
         y.hp = Math.max(0, y.hp - dm);
         st.hits[x.id] = 1;
         cr ? sfx.crit() : dm ? sfx.hit() : beep(1500, 0.08, 'square', 0.03);
-        G3.chars.playAnim(y.id, dm ? 'hit' : 'guard', 0.32);
+        G3.chars.playAnim(y.id, dm ? 'hit' : 'guard', 0.48);
         if (dm) {
-          G3.combatCam.spawnImpactBurst3D(y.x + 0.5, y.y + 0.5, cr ? 0xffd34a : hexCol, cr ? 22 : 14, cr);
-          G3.chars.triggerHitStop(0.05);
+          G3.combatCam.spawnImpactBurst3D(y.x + 0.5, y.y + 0.5, cr ? 0xffd34a : hexCol, cr ? 26 : 16, cr);
+          G3.chars.triggerHitStop(0.09);
+          shake(cr ? 6 : 3, cr ? 0.18 : 0.12);
         }
-        floatText(y, cr ? `${dm}!` : `${dm}`, cr ? '#ffe26a' : dm ? '#ffffff' : '#c0c8d4', cr ? 1 : 0);
+        floatText(y, cr ? `${dm}!` : `${dm}`, cr ? '#ffe26a' : dm ? '#ffffff' : '#c0c8d4', 1);
         st.log.push(`${x.name.split(' ').pop()}${sig ? `「${sg.n}」` : ''}${cr ? ' 必杀' : ''}造成 ${dm} 伤害`);
+        let healAmt = 0;
         if (hasSkill(x, 'drain') && dm && x.hp < x.mhp) {
-          const h = Math.min(x.mhp - x.hp, Math.ceil(dm / 2));
-          x.hp += h;
-          floatText(x, `+${h}`, '#72ff94', 0);
-          st.log.push(`吸取 ${h} HP`);
+          healAmt = Math.min(x.mhp - x.hp, Math.ceil(dm / 2));
+          x.hp += healAmt;
+          floatText(x, `+${healAmt}`, '#72ff94', 1);
+          st.log.push(`吸取 ${healAmt} HP`);
         }
+        await sleep(95);
+        const yHpTarget = y.hp;
+        const xHpTarget = x.hp;
+        await tweenReal(320, (k) => {
+          const e = 1 - Math.pow(1 - k, 2);
+          y._dispHp = yHpBefore + (yHpTarget - yHpBefore) * e;
+          if (healAmt > 0) x._dispHp = xHpBefore + (xHpTarget - xHpBefore) * e;
+          cbUpdateHp([a, d]);
+        });
+        y._dispHp = yHpTarget;
+        if (healAmt > 0) x._dispHp = xHpTarget;
+        cbUpdateHp([a, d]);
       }
-      cbSet(a, d, fa, fd);
-      await sleep(170);
-    }
-    log(`${a.name} → ${d.name}：${st.log.join('，')}`);
-    await sleep(140);
-    $('cb').style.display = 'none';
 
+      // Beat 3: Return glide & breathing pause before counter/follow-up (~240ms)
+      const hasMore = si < seq.length - 1 && a.hp > 0 && d.hp > 0;
+      if (!magic && !ranged) {
+        await tweenReal(150, (k) => {
+          const e = 1 - k * k;
+          x.ox = ux * 22 * e;
+          x.oy = uy * 22 * e;
+        });
+        x.ox = x.oy = 0;
+        if (hasMore) await sleep(90);
+      } else if (hasMore) {
+        await sleep(220);
+      }
+    }
+
+    log(`${a.name} → ${d.name}：${st.log.join('，')}`);
+
+    // Outro settle (~360ms): keep banner visible during defeat fall/dissolve and final HP readout
+    const defeated = [a, d].filter((u) => u.hp <= 0);
+    const hasDefeatDialogue = defeated.some((u) => u.team === 'p' || u.boss || u.lord);
+    if (defeated.length && !hasDefeatDialogue) {
+      for (const u of defeated) await die(u);
+      await sleep(350);
+      $('cb').style.display = 'none';
+      delete a._dispHp;
+      delete d._dispHp;
+    } else {
+      await sleep(360);
+      $('cb').style.display = 'none';
+      delete a._dispHp;
+      delete d._dispHp;
+      for (const u of defeated) await die(u);
+    }
+
+    if (S.over) return;
     const p = a.team === 'p' ? a : d;
     const e = a.team === 'p' ? d : a;
-    for (const u of [a, d]) if (u.hp <= 0) await die(u);
-    if (S.over) return;
     if (p.hp > 0) {
       accrueNearbySupport(p, 8, (x1, x2, res) => {
         floatText(x1, `羁绊 ${res.rankName} 可解锁!`, '#9fd0ff');

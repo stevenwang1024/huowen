@@ -171,7 +171,7 @@ export function playUnitGlbAnim(rig, state, opts = {}) {
     rig.curGlbAction = next;
   } else {
     next.setLoop(THREE.LoopRepeat, Infinity);
-    next.timeScale = state === 'move' ? 1.15 : 1.0;
+    next.timeScale = state === 'move' ? 1.05 : 1.0;
     if (rig.curGlbAction !== next) {
       next.reset();
       if (rig.curGlbAction) rig.curGlbAction.crossFadeTo(next, 0.14, false);
@@ -2343,7 +2343,7 @@ export class Character3DManager {
       let diff = entry.targetFacing - entry.facing;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      entry.facing += diff * Math.min(1, dt * 14);
+      entry.facing += diff * Math.min(1, dt * 11);
 
       entry.holder.position.set(wx, groundH, wz);
 
@@ -2418,13 +2418,14 @@ export class Character3DManager {
       }
       entry.holder.visible = !bystanderHide;
 
-      // Update Fire Emblem Three Houses glowing curved foot HP arc
+      // Update Fire Emblem Three Houses glowing curved foot HP arc (uses smooth animated _dispHp during fast combat!)
       const isSel = !!(S.sel && S.sel.id === u.id);
-      if (entry.lastHp !== u.hp || entry.lastMaxHp !== u.mhp || entry.lastSel !== isSel) {
-        entry.lastHp = u.hp;
+      const dispHp = u._dispHp != null ? u._dispHp : u.hp;
+      if (Math.abs(entry.lastHp - dispHp) > 0.05 || entry.lastMaxHp !== u.mhp || entry.lastSel !== isSel) {
+        entry.lastHp = dispHp;
         entry.lastMaxHp = u.mhp;
         entry.lastSel = isSel;
-        paintFootHpArc(entry.arcCanvas, u.hp / Math.max(1, u.mhp), u.team === 'p', !!u.boss, isSel);
+        paintFootHpArc(entry.arcCanvas, dispHp / Math.max(1, u.mhp), u.team === 'p', !!u.boss, isSel);
         entry.arcTex.needsUpdate = true;
       }
       const pulseRing = 1 + (isSel ? 0.08 + Math.sin(t * 7) * 0.05 : 0);

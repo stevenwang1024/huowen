@@ -189,15 +189,16 @@ export function tilePos(x, y) {
 export function cbSet(a, d, fa, fd) {
   const side = (u, f) => {
     const isAlly = u.team === 'p';
-    const pct = Math.max(0, Math.min(100, (100 * u.hp) / Math.max(1, u.mhp)));
+    const curHp = u._dispHp != null ? u._dispHp : u.hp;
+    const pct = Math.max(0, Math.min(100, (100 * curHp) / Math.max(1, u.mhp)));
     const shortName = esc(u.name.split(' ').pop());
     const wpHtml = f
       ? `${ico(f.w.t)} <span>${esc(f.w.n)}</span>${f.x2 ? '<em class="fe-x2">×2</em>' : ''}`
       : '<span class="fe-nocnt">无法反击</span>';
-    return `<div class="fe-cb-wing ${isAlly ? 'p' : 'e'}">
+    return `<div class="fe-cb-wing ${isAlly ? 'p' : 'e'}" data-cb-uid="${u.id}">
       <div class="fe-cb-namebar"><i class="fe-dia"></i><span>${shortName}</span><i class="fe-dia"></i></div>
       <div class="fe-cb-hprow">
-        <div class="fe-hp-dia"><b>${u.hp}</b></div>
+        <div class="fe-hp-dia"><b>${Math.round(curHp)}</b></div>
         <div class="fe-hp-track"><i style="width:${pct}%"></i></div>
       </div>
       <div class="fe-cb-weapon"><i class="fe-dot"></i>${wpHtml}<i class="fe-dot"></i></div>
@@ -212,6 +213,25 @@ export function cbSet(a, d, fa, fd) {
   const E = a.team === 'p' ? [d, fd] : [a, fa];
   $('cb').innerHTML = side(...P) + side(...E);
   $('cb').style.display = 'flex';
+}
+
+/* Smoothly update combat banner HP bar & counter in-place (zero DOM rebuild flicker!) */
+export function cbUpdateHp(units) {
+  const cb = $('cb');
+  if (!cb || cb.style.display === 'none') return;
+  for (const u of units) {
+    const wing = cb.querySelector(`.fe-cb-wing[data-cb-uid="${u.id}"]`);
+    if (!wing) continue;
+    const curHp = u._dispHp != null ? u._dispHp : u.hp;
+    const pct = Math.max(0, Math.min(100, (100 * curHp) / Math.max(1, u.mhp)));
+    const numEl = wing.querySelector('.fe-hp-dia b');
+    const barEl = wing.querySelector('.fe-hp-track i');
+    if (numEl) numEl.textContent = String(Math.max(0, Math.round(curHp)));
+    if (barEl) {
+      barEl.style.transition = 'none';
+      barEl.style.width = `${pct.toFixed(2)}%`;
+    }
+  }
 }
 
 /* Classical Fire Emblem: Three Houses Ivory Parchment & Dual-Diamond Forecast Panel */
