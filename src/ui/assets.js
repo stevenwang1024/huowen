@@ -10,6 +10,7 @@ export const EXPR_IMG = new Map(); // cache key `${id}_${expr}` -> HTMLImageElem
 export const pcache = {};
 export const scache = {};
 
+const availableImages = new Set(assetManifest.images || []);
 const availablePortraits = new Set(assetManifest.portraits || []);
 
 export const VALID_EXPRS = ['normal', 'angry', 'sad', 'happy', 'surprised', 'hurt'];
@@ -36,7 +37,9 @@ export function loadAssets(onProgress) {
     ...['raymond', 'morgan', 'sieg', 'hed', 'sephia'].map((k) => 'p_' + k),
     ...['night', 'village', 'camp', 'ford', 'snow', 'desert', 'castle', 'dawn'].map((k) => 'bg_' + k),
   ];
-  const uniqueKeys = [...new Set(keys)];
+  const rawKeys = [...new Set(keys)];
+  // Only request base images present in the build/dev manifest so missing optional variants never 404 on static hosts
+  const uniqueKeys = availableImages.size ? rawKeys.filter((k) => availableImages.has(k)) : rawKeys;
   // Eagerly preload core expressions (normal, angry, hurt) for all manifest portraits so unit HUD/camp/cut-ins are instant
   const eagerPortraits = [...availablePortraits].filter((k) =>
     k.endsWith('_normal') || k.endsWith('_angry') || k.endsWith('_hurt')
@@ -44,8 +47,8 @@ export function loadAssets(onProgress) {
   const total = uniqueKeys.length + eagerPortraits.length;
   let n = 0;
 
-  const basePromises = uniqueKeys.map(
-    (k) =>
+  const jobs = [
+    ...uniqueKeys.map((k) => () =>
       new Promise((res) => {
         const im = new Image();
         im.onload = () => {
@@ -59,10 +62,8 @@ export function loadAssets(onProgress) {
         };
         im.src = 'assets/img/' + k + '.webp';
       })
-  );
-
-  const portraitPromises = eagerPortraits.map(
-    (pk) =>
+    ),
+    ...eagerPortraits.map((pk) => () =>
       new Promise((res) => {
         const im = new Image();
         im.onload = () => {
@@ -76,9 +77,19 @@ export function loadAssets(onProgress) {
         };
         im.src = `assets/img/portraits/${pk}.webp`;
       })
-  );
+    ),
+  ];
 
-  return Promise.all([...basePromises, ...portraitPromises]);
+  // Bounded concurrency prevents HTTP/2 CDN burst throttling (e.g. GitHub Pages 503s) while staying fast
+  const CONCURRENCY = 16;
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      await job();
+    }
+  });
+  return Promise.all(workers);
 }
 
 /* Lazy-load multi-expression portrait assets per chapter.

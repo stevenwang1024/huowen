@@ -22,6 +22,7 @@ function assetManifestPlugin() {
     load(id) {
       if (id !== resolvedId) return;
       const manifest = {
+        images: scanPublicDir('assets/img', '.webp'),
         unitModels: scanPublicDir('assets/models/units', '.glb'),
         propModels: scanPublicDir('assets/models/props', '.glb'),
         weaponModels: scanPublicDir('assets/models/weapons', '.glb'),
