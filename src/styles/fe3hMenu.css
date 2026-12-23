@@ -6,7 +6,8 @@
  * ============================================================================ */
 
 :root {
-  --fe3h-parchment: url('/assets/img/ui/parchment_bg.webp');
+  /* Resolved dynamically against document.baseURI in src/ui/roster3dUI.js so subpath deploys (e.g. /huowen/) never 404 */
+  --fe3h-parchment: none;
   --fe-ink: #2c2218;
   --fe-ink-soft: #5b4933;
   --fe-plum-dark: #1f1530;
